@@ -166,9 +166,9 @@ func (a *Autoloader) createEnvironmentFile(environment []string, c *bitw.Decrypt
 	for _, e := range environment {
 		e = strings.TrimSpace(e)
 		if v := c.Get(e); v != "" {
-			envData.WriteString(fmt.Sprintf("export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v))
+			fmt.Fprintf(&envData, "export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v)
 		} else if v, ok := c.Fields[e]; ok && v != "" {
-			envData.WriteString(fmt.Sprintf("export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v))
+			fmt.Fprintf(&envData, "export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v)
 		}
 	}
 
