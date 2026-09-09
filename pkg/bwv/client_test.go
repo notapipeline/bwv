@@ -90,18 +90,18 @@ func respond(t *testing.T, w http.ResponseWriter, message any) {
 func TestGetProperties(t *testing.T) {
 	c, requests := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, map[string]any{
-			"name":      "giantswarm",
-			"company":   "Giant Swarm GmbH",
+			"name":      "acmecorp",
+			"company":   "Acme Corp Ltd",
 			"firstname": "Oliver",
 		})
 	})
 
-	got, err := c.GetProperties(context.Background(), "choclab/customers/giantswarm", "company", "firstname")
+	got, err := c.GetProperties(context.Background(), "choclab/customers/acmecorp", "company", "firstname")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := map[string]string{"company": "Giant Swarm GmbH", "firstname": "Oliver"}
+	want := map[string]string{"company": "Acme Corp Ltd", "firstname": "Oliver"}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -129,10 +129,10 @@ func TestGetPropertiesNoSelection(t *testing.T) {
 		name    string
 		message any
 	}{
-		{"only the name comes back", map[string]any{"name": "id_rsa.giantswarm"}},
+		{"only the name comes back", map[string]any{"name": "id_rsa.acmecorp"}},
 		{"server falls back to whole items", []any{map[string]any{
-			"name":        "id_rsa.giantswarm",
-			"attachments": map[string]any{"id_rsa.giantswarm": "c3NoLXByaXZhdGUta2V5"},
+			"name":        "id_rsa.acmecorp",
+			"attachments": map[string]any{"id_rsa.acmecorp": "c3NoLXByaXZhdGUta2V5"},
 		}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestGetPropertiesNoSelection(t *testing.T) {
 				respond(t, w, tt.message)
 			})
 
-			got, err := c.GetProperties(context.Background(), "*/id_rsa.giantswarm", "notes")
+			got, err := c.GetProperties(context.Background(), "*/id_rsa.acmecorp", "notes")
 			if !errors.Is(err, ErrNoSelection) {
 				t.Fatalf("err = %v, want ErrNoSelection", err)
 			}
@@ -168,14 +168,14 @@ func TestGetReturnsTypedCiphers(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		respond(t, w, []any{map[string]any{
 			"id":       "33333333-3333-3333-3333-333333333333",
-			"name":     "giantswarm",
+			"name":     "acmecorp",
 			"type":     4,
 			"notes":    "a note",
-			"identity": map[string]any{"company": "Giant Swarm GmbH"},
+			"identity": map[string]any{"company": "Acme Corp Ltd"},
 		}})
 	})
 
-	got, err := c.Get(context.Background(), "choclab/customers/giantswarm")
+	got, err := c.Get(context.Background(), "choclab/customers/acmecorp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,13 +183,13 @@ func TestGetReturnsTypedCiphers(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d ciphers, want 1", len(got))
 	}
-	if got[0].Name != "giantswarm" || got[0].Type != 4 {
-		t.Errorf("got %+v, want the giantswarm identity", got[0])
+	if got[0].Name != "acmecorp" || got[0].Type != 4 {
+		t.Errorf("got %+v, want the acmecorp identity", got[0])
 	}
 	if got[0].Notes != "a note" {
 		t.Errorf("Notes = %q, want %q", got[0].Notes, "a note")
 	}
-	if got[0].Identity["company"] != "Giant Swarm GmbH" {
+	if got[0].Identity["company"] != "Acme Corp Ltd" {
 		t.Errorf("identity = %+v, want the company", got[0].Identity)
 	}
 }

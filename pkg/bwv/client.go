@@ -29,7 +29,7 @@
 //	        return err
 //	}
 //
-//	values, err := c.GetProperties(ctx, "choclab/customers/giantswarm", "company")
+//	values, err := c.GetProperties(ctx, "choclab/customers/acmecorp", "company")
 package bwv
 
 import (

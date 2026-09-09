@@ -370,7 +370,7 @@ if err != nil {
 }
 
 // whole items, decrypted
-items, err := c.Get(ctx, "choclab/customers/giantswarm")
+items, err := c.Get(ctx, "choclab/customers/acmecorp")
 company := items[0].Identity["company"]
 
 // or only the values you want

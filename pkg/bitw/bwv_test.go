@@ -25,7 +25,7 @@ import (
 // TestGetFolderIgnoresTrailingSeparator covers a folder saved in Bitwarden as
 // "choclab/customers/". Bitwarden accepts the trailing slash and nests the
 // folder exactly as it would without it, so a request for
-// "choclab/customers/giantswarm" must still resolve.
+// "choclab/customers/acmecorp" must still resolve.
 func TestGetFolderIgnoresTrailingSeparator(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -33,9 +33,9 @@ func TestGetFolderIgnoresTrailingSeparator(t *testing.T) {
 		path   string
 		want   string
 	}{
-		{"exact match", "choclab/customers", "choclab/customers/giantswarm", "giantswarm"},
-		{"trailing separator on the folder", "choclab/customers/", "choclab/customers/giantswarm", "giantswarm"},
-		{"trailing separator on the request", "choclab/customers", "choclab/customers//giantswarm", "giantswarm"},
+		{"exact match", "choclab/customers", "choclab/customers/acmecorp", "acmecorp"},
+		{"trailing separator on the folder", "choclab/customers/", "choclab/customers/acmecorp", "acmecorp"},
+		{"trailing separator on the request", "choclab/customers", "choclab/customers//acmecorp", "acmecorp"},
 	}
 
 	for _, tt := range tests {
@@ -49,9 +49,9 @@ func TestGetFolderIgnoresTrailingSeparator(t *testing.T) {
 					Secrets: []types.Secret{{
 						Type:     types.CipherIdentity,
 						ID:       uuid.MustParse("55555555-5555-5555-5555-555555555555"),
-						Name:     encrypt(t, b, "giantswarm"),
+						Name:     encrypt(t, b, "acmecorp"),
 						FolderID: &fid,
-						Identity: &types.Identity{Company: encrypt(t, b, "Giant Swarm")},
+						Identity: &types.Identity{Company: encrypt(t, b, "Acme Corp")},
 					}},
 				},
 			}
@@ -63,8 +63,8 @@ func TestGetFolderIgnoresTrailingSeparator(t *testing.T) {
 			if len(ciphers) != 1 || ciphers[0].Name != tt.want {
 				t.Fatalf("Get(%q) = %+v, want one cipher named %q", tt.path, ciphers, tt.want)
 			}
-			if got := ciphers[0].Get("company"); got != "Giant Swarm" {
-				t.Errorf("company = %v, want %q", got, "Giant Swarm")
+			if got := ciphers[0].Get("company"); got != "Acme Corp" {
+				t.Errorf("company = %v, want %q", got, "Acme Corp")
 			}
 		})
 	}

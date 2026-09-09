@@ -166,7 +166,7 @@ func TestDecryptNotes(t *testing.T) {
 			s.Login = &types.Login{Username: encrypt(t, b, "user")}
 		}},
 		{"identity", types.CipherIdentity, func(s *types.Secret) {
-			s.Identity = &types.Identity{Company: encrypt(t, b, "Giant Swarm")}
+			s.Identity = &types.Identity{Company: encrypt(t, b, "Acme Corp")}
 		}},
 	}
 
