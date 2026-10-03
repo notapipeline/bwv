@@ -66,6 +66,9 @@ type Bwv struct {
 	// progress. It replaces an earlier toggle-over-a-channel scheme that
 	// desynced whenever an extra auth signal fired.
 	reconcilePaused atomic.Bool
+
+	// onSync runs after every successful sync.
+	onSync atomic.Pointer[func()]
 }
 
 // NewBwv creates a new Bwv object
@@ -90,6 +93,12 @@ func NewBwv() *Bwv {
 // should be triggered.
 func (b *Bwv) SetAutoload(c *chan bool) {
 	b.autoload = c
+}
+
+// OnSync sets a function to run after every successful sync, from whichever
+// goroutine ran it.
+func (b *Bwv) OnSync(f func()) {
+	b.onSync.Store(&f)
 }
 
 // SetRegion allows the regional endpoints to be set for API calls
@@ -218,6 +227,9 @@ func (b *Bwv) Sync() (err error) {
 	}
 
 	log.Println("Sync complete")
+	if f := b.onSync.Load(); f != nil {
+		(*f)()
+	}
 	return
 }
 
@@ -385,7 +397,7 @@ func (b *Bwv) reauthAndSync(done chan bool, firstRun bool) bool {
 	b.reconcilePaused.Store(false)
 
 	// Call the autoloader if it has been set
-	if b.autoload != nil {
+	if b.autoload != nil && *b.autoload != nil {
 		*b.autoload <- true
 	}
 	return firstRun

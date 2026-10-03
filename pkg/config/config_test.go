@@ -168,6 +168,8 @@ func TestConfig_Save(t *testing.T) {
   debug: false
   quiet: false
   autoload: false
+  publishenv: false
+  secretstarget: ""
 address: ""
 port: 0
 token: ""
@@ -295,6 +297,9 @@ func TestSetServerConfig(t *testing.T) {
 		Debug:      true,
 		Quiet:      true,
 		Autoload:   true,
+
+		PublishEnv:    true,
+		SecretsTarget: "test.target",
 	}
 
 	// Verify the saved config file
@@ -325,6 +330,8 @@ func TestSetServerConfig(t *testing.T) {
   debug: true
   quiet: true
   autoload: true
+  publishenv: true
+  secretstarget: test.target
 address: ""
 port: 0
 token: ""

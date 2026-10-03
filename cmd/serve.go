@@ -23,6 +23,7 @@ import (
 
 	"github.com/notapipeline/bwv/pkg/bitw"
 	"github.com/notapipeline/bwv/pkg/config"
+	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 	"github.com/notapipeline/bwv/pkg/unix"
 	"github.com/spf13/cobra"
@@ -111,6 +112,23 @@ var serveCmd = &cobra.Command{
 
 	The environment files will be refreshed from the vault once an hour, or
 	when the server receives a SIGHUP signal.
+
+	If --publish-env is specified, the server publishes vault values into the
+	systemd user manager's environment, so every unit (and any shell importing
+	it) starts with them. Map them with a field "export" on the secret, holding
+	a comma separated list of VARIABLE:source pairs, where source is a property
+	(password, username, ...) or a custom field. One source may feed several
+	variables:
+
+	  GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
+
+	On every sync, a changed value is published again, the Generation property
+	of io.github.notapipeline.Bwv on the session bus is bumped, a
+	SecretsRotated signal emitted and --secrets-target restarted with
+	try-restart, so units declaring PartOf= it pick up the new values.
+
+	Under systemd, run as Type=notify: readiness is reported only once the
+	vault is unlocked, synced and published.
 	`,
 
 	Run: func(cmd *cobra.Command, args []string) {
@@ -129,12 +147,41 @@ var serveCmd = &cobra.Command{
 			autoloader = unix.NewAutoloader(server.Bwv)
 		}
 
+		if serve.PublishEnv {
+			publisher, err := session.NewPublisher(serve.SecretsTarget)
+			if err != nil {
+				fatal("could not publish the session environment: %q", err)
+			}
+			publish := func() error {
+				env, err := server.Bwv.Exports()
+				if err != nil {
+					log.Printf("[ERROR] some exports were skipped: %v", err)
+				}
+				return publisher.Publish(env)
+			}
+			server.Ready = func() error {
+				if err := publish(); err != nil {
+					return err
+				}
+				server.Bwv.OnSync(func() {
+					if err := publish(); err != nil {
+						log.Printf("[ERROR] %v", err)
+					}
+				})
+				return nil
+			}
+		}
+
 		signal.Notify(signals, syscall.SIGHUP)
 		go func() {
 			for {
 				s := <-signals
 				switch s {
 				case syscall.SIGHUP:
+					if autoload == nil {
+						log.Println("received SIGHUP, but --autoload is off: nothing to reload")
+						continue
+					}
 					log.Println("received SIGHUP, reloading environment files")
 					autoload <- true
 				case syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT:
@@ -175,4 +222,6 @@ func init() {
 	serveCmd.Flags().StringVarP(&serve.Org, "org", "o", "", "Bitwarden organization to use")
 	serveCmd.Flags().StringVarP(&serve.Collection, "collection", "c", "", "Bitwarden collection to use")
 	serveCmd.Flags().BoolVarP(&serve.Autoload, "autoload", "A", false, "Autoload elements from the vault")
+	serveCmd.Flags().BoolVar(&serve.PublishEnv, "publish-env", false, "Publish exported vault values into the systemd user manager environment")
+	serveCmd.Flags().StringVar(&serve.SecretsTarget, "secrets-target", session.DefaultTarget, "Unit to try-restart when published values rotate")
 }

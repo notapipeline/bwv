@@ -26,15 +26,16 @@ import (
 // newTestBwv returns a Bwv whose secret cache is unlocked with the same test
 // vault key used by serve_test, so ciphers can be encrypted and decrypted for
 // real rather than through a mock.
+// testUserKey is the protected user key newTestBwv unlocks with.
+const testUserKey = "2.i/7aEu9Pc3WI8hvaADB/Fg==|" +
+	"gFxSM2jOaUbJpfYharUTX/OEEnUHSwDoLEZKXt1bAAxAhZpxaj8zE/" +
+	"19tiC7o12BRwPpydQb7bjmGDIG8unMNpt9rL29N83qY8tmfQCtMeA=|" +
+	"uhT83UtbUx8Ls2NYHFUh8ny5a4vdAObg/7aLWJeYtH4="
+
 func newTestBwv(t *testing.T) *Bwv {
 	t.Helper()
 	cache.Reset()
 	t.Cleanup(cache.Reset)
-
-	const userKey = "2.i/7aEu9Pc3WI8hvaADB/Fg==|" +
-		"gFxSM2jOaUbJpfYharUTX/OEEnUHSwDoLEZKXt1bAAxAhZpxaj8zE/" +
-		"19tiC7o12BRwPpydQb7bjmGDIG8unMNpt9rL29N83qY8tmfQCtMeA=|" +
-		"uhT83UtbUx8Ls2NYHFUh8ny5a4vdAObg/7aLWJeYtH4="
 
 	secrets, err := cache.Instance([]byte("masterpw"), []byte("email@example.com"), types.KDFInfo{
 		Type:        types.KDFTypePBKDF2,
@@ -47,7 +48,7 @@ func newTestBwv(t *testing.T) *Bwv {
 	}
 
 	var cs types.CipherString
-	if err := cs.UnmarshalText([]byte(userKey)); err != nil {
+	if err := cs.UnmarshalText([]byte(testUserKey)); err != nil {
 		t.Fatal(err)
 	}
 	if err := secrets.Unlock(cs); err != nil {

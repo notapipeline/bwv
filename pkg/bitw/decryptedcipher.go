@@ -192,6 +192,26 @@ func (d *DecryptedCipher) decryptLogin(c types.Secret) {
 
 // GetAttachment returns the attachment with the given name.
 func (d *DecryptedCipher) Decrypt(c types.Secret, name string) *DecryptedCipher {
+	d.decryptBody(c, name)
+
+	var (
+		attachmentsMutex = sync.Mutex{}
+		wg               sync.WaitGroup
+	)
+	for _, a := range c.Attachments {
+		wg.Add(1)
+		go func(a types.Attachment) {
+			defer wg.Done()
+			d.decryptAttachment(c, a, &attachmentsMutex)
+		}(a)
+	}
+	wg.Wait()
+	return d
+}
+
+// decryptBody decrypts everything but the attachments, which cost a download
+// each.
+func (d *DecryptedCipher) decryptBody(c types.Secret, name string) {
 	d.Type = int(c.Type)
 	d.ID = c.ID
 	d.Name = name
@@ -201,8 +221,6 @@ func (d *DecryptedCipher) Decrypt(c types.Secret, name string) *DecryptedCipher 
 
 	var fieldsMutex = sync.Mutex{}
 	d.Fields = make(map[string]string)
-
-	var attachmentsMutex = sync.Mutex{}
 	d.Attachments = make(map[string]string)
 
 	if c.Login != nil {
@@ -228,16 +246,7 @@ func (d *DecryptedCipher) Decrypt(c types.Secret, name string) *DecryptedCipher 
 			d.decryptField(c, f, &fieldsMutex)
 		}(f)
 	}
-
-	for _, a := range c.Attachments {
-		wg.Add(1)
-		go func(a types.Attachment) {
-			defer wg.Done()
-			d.decryptAttachment(c, a, &attachmentsMutex)
-		}(a)
-	}
 	wg.Wait()
-	return d
 }
 
 // decryptField decrypts one custom field and records it against its decrypted

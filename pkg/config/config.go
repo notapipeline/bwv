@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -136,11 +137,7 @@ func (c *Config) Whitelist() (w []string) {
 // MergeServerConfig merges the server config from the command line into the
 // config object
 func (c *Config) MergeServerConfig(cmd *types.ServeCmd) error {
-	if len(cmd.ApiKeys) > 0 {
-		for k, v := range cmd.ApiKeys {
-			c.Server.ApiKeys[k] = v
-		}
-	}
+	maps.Copy(c.Server.ApiKeys, cmd.ApiKeys)
 
 	if cmd.Cert != "" {
 		c.Server.Cert = cmd.Cert
@@ -162,20 +159,14 @@ func (c *Config) MergeServerConfig(cmd *types.ServeCmd) error {
 		c.Server.Collection = cmd.Collection
 	}
 
-	if cmd.Debug {
-		c.Server.Debug = cmd.Debug
-	}
+	c.Server.Debug = c.Server.Debug || cmd.Debug
+	c.Server.Quiet = c.Server.Quiet || cmd.Quiet
+	c.Server.SkipVerify = c.Server.SkipVerify || cmd.SkipVerify
+	c.Server.Autoload = c.Server.Autoload || cmd.Autoload
+	c.Server.PublishEnv = c.Server.PublishEnv || cmd.PublishEnv
 
-	if cmd.Quiet {
-		c.Server.Quiet = cmd.Quiet
-	}
-
-	if cmd.SkipVerify {
-		c.Server.SkipVerify = cmd.SkipVerify
-	}
-
-	if cmd.Autoload {
-		c.Server.Autoload = cmd.Autoload
+	if cmd.SecretsTarget != "" {
+		c.Server.SecretsTarget = cmd.SecretsTarget
 	}
 
 	return c.Save()

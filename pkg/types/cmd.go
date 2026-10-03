@@ -27,6 +27,9 @@ type ServeCmd struct {
 	Debug      bool              `yaml:"debug" env:"BW_DEBUG"`
 	Quiet      bool              `yaml:"quiet" env:"BW_QUIET"`
 	Autoload   bool              `yaml:"autoload" env:"BW_AUTOLOAD"`
+
+	PublishEnv    bool   `yaml:"publishenv" env:"BW_PUBLISHENV"`
+	SecretsTarget string `yaml:"secretstarget" env:"BW_SECRETSTARGET"`
 }
 
 func (s *ServeCmd) Merge(c *ClientCmd) {
