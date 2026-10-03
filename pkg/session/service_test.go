@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/notapipeline/bwv/pkg/types"
 )
 
 type envCall struct{ unset, set []string }
@@ -68,13 +69,13 @@ func sessionBus(t *testing.T) *dbus.Conn {
 	return conn
 }
 
-func TestPublisher(t *testing.T) {
+func TestPublish(t *testing.T) {
 	var (
 		conn   = sessionBus(t)
 		client = sessionBus(t)
 		m      = &fakeManager{}
 	)
-	p, err := newPublisher(conn, m, DefaultTarget)
+	p, err := newService(conn, fakeVault{}, m, DefaultTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +170,53 @@ func waitRotated(t *testing.T, signals chan *dbus.Signal, want uint64) {
 			return
 		case <-timeout:
 			t.Fatal("no SecretsRotated signal")
+		}
+	}
+}
+
+type fakeVault map[string]any
+
+func (v fakeVault) Lookup(path string, q types.Query) (types.SecretResponse, error) {
+	if path == "broken" {
+		return types.SecretResponse{}, errors.New("vault exploded")
+	}
+	message, ok := v[path]
+	if !ok {
+		return types.SecretResponse{}, fmt.Errorf("path %q %w", path, types.ErrNotFound)
+	}
+	return types.SecretResponse{Message: map[string]any{"item": message, "query": q}}, nil
+}
+
+func TestGet(t *testing.T) {
+	var (
+		conn   = sessionBus(t)
+		client = sessionBus(t)
+		vault  = fakeVault{"example/test": "found"}
+	)
+	if _, err := newService(conn, vault, &fakeManager{}, DefaultTarget); err != nil {
+		t.Fatal(err)
+	}
+	obj := client.Object(conn.Names()[0], ObjectPath)
+
+	var body string
+	err := obj.Call(Interface+".Get", 0, "example/test",
+		[]string{"username"}, []string{"token"}, []string{"id_rsa"}, true).Store(&body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"message":{"item":"found","query":{"Properties":["username"],"Fields":["token"],"Attachments":["id_rsa"],"SecureNotes":true}}}`
+	if body != want {
+		t.Errorf("Get() = %s, want %s", body, want)
+	}
+
+	for path, name := range map[string]string{
+		"nothing": Interface + ".Error.NotFound",
+		"broken":  Interface + ".Error.Failed",
+	} {
+		err := obj.Call(Interface+".Get", 0, path, []string{}, []string{}, []string{}, false).Err
+		var dbusErr dbus.Error
+		if !errors.As(err, &dbusErr) || dbusErr.Name != name {
+			t.Errorf("Get(%q) error = %v, want %s", path, err, name)
 		}
 	}
 }

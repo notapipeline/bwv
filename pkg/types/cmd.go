@@ -70,3 +70,14 @@ type VaultItem struct {
 	Notes       bool
 	SecureNotes bool
 }
+
+// Query selects what a lookup returns from the items matching a path. Empty, it
+// returns the items whole.
+type Query struct {
+	Properties  []string
+	Fields      []string
+	Attachments []string
+
+	// SecureNotes restricts the matches to secure notes.
+	SecureNotes bool
+}

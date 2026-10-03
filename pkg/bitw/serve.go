@@ -339,6 +339,27 @@ func (s *HttpServer) validate(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// Lookup returns the items matching path, shaped by q.
+func (s *HttpServer) Lookup(path string, q types.Query) (types.SecretResponse, error) {
+	var params = map[string][]string{
+		"fields":      q.Fields,
+		"properties":  q.Properties,
+		"attachments": q.Attachments,
+	}
+	if q.SecureNotes {
+		params["securenotes"] = []string{"true"}
+	}
+
+	ciphers, ok := s.Bwv.Get(path)
+	if !ok {
+		return types.SecretResponse{}, fmt.Errorf("path '%s' %w", path, types.ErrNotFound)
+	}
+	if ciphers = filterSecureNotes(ciphers, params); len(ciphers) == 0 {
+		return types.SecretResponse{}, fmt.Errorf("secure notes at path '%s' %w", path, types.ErrNotFound)
+	}
+	return types.SecretResponse{Message: s.shapeResponse(ciphers, params)}, nil
+}
+
 // getPath returns the requested path from the cache
 func (s *HttpServer) getPath(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {

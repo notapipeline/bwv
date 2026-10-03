@@ -18,11 +18,13 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
-	"github.com/notapipeline/bwv/pkg/bitw"
 	"github.com/notapipeline/bwv/pkg/bwv"
 	"github.com/notapipeline/bwv/pkg/types"
 	"github.com/spf13/cobra"
@@ -43,8 +45,8 @@ Bitwarden vault client
 This is a client for the Bitwarden vault. It can be used to retrieve secrets
 from the vault and store them in the environment.
 
-If called without any subcommands it will attempt to connect to a server running
-on localhost:6277 and retrieve the secret at the specified path.`,
+If called without any subcommands it asks the bwv server on the session bus for
+the secret at the specified path.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(os.Args[1:]) == 0 {
 			return cmd.Help()
@@ -108,9 +110,22 @@ on localhost:6277 and retrieve the secret at the specified path.`,
 			fatal("%s", err)
 			return nil
 		}
+		defer func() {
+			if err := c.Close(); err != nil {
+				log.Printf("could not close the bus connection: %v", err)
+			}
+		}()
+
+		var (
+			path  string
+			query types.Query
+		)
+		if path, query, err = toQuery(vaultItem.Path, parameters); err != nil {
+			fatal("unable to read %q: %q", vaultItem.Path, err)
+		}
 
 		var r types.SecretResponse
-		if r, err = c.Raw(ctx, vaultItem.Path, parameters); err != nil {
+		if r, err = c.Raw(ctx, path, query); err != nil {
 			fatal("unable to read %q: %q", vaultItem.Path, err)
 		}
 
@@ -142,6 +157,33 @@ on localhost:6277 and retrieve the secret at the specified path.`,
 		}
 		return nil
 	},
+}
+
+// toQuery reads path and parameters exactly as the HTTP server bwv used to
+// serve the CLI parsed its request URL, so the flags and ?fields=… parameters
+// keep the meaning they always had.
+func toQuery(path, parameters string) (string, types.Query, error) {
+	var q types.Query
+	u, err := url.Parse("/" + strings.TrimLeft(path, "/") + "?" + parameters)
+	if err != nil {
+		return "", q, err
+	}
+
+	for k, v := range u.Query() {
+		var values = strings.Split(v[0], ",")
+		switch k {
+		case "fields":
+			q.Fields = values
+		case "properties":
+			q.Properties = values
+		case "attachments":
+			q.Attachments = values
+		case "securenotes":
+			b, err := strconv.ParseBool(v[0])
+			q.SecureNotes = v[0] == "" || (err == nil && b)
+		}
+	}
+	return strings.TrimLeft(u.Path, "/"), q, nil
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
@@ -189,9 +231,16 @@ func Execute() {
 func init() {
 	// These are conistent across all commands
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/bwv/client.yaml)")
-	rootCmd.PersistentFlags().StringVar(&clientCmd.Server, "server", "localhost", "address of the server")
-	rootCmd.PersistentFlags().IntVar(&clientCmd.Port, "port", bitw.DefaultPort, "port of the server")
-	rootCmd.PersistentFlags().BoolVar(&clientCmd.SkipVerify, "skip-verify", false, "skip verification of the server certificate")
+	// The server is reached on the session bus now. These are still accepted
+	// so existing invocations keep working, and ignored.
+	rootCmd.PersistentFlags().StringVar(new(string), "server", "", "")
+	rootCmd.PersistentFlags().IntVar(new(int), "port", 0, "")
+	rootCmd.PersistentFlags().BoolVar(new(bool), "skip-verify", false, "")
+	for _, f := range []string{"server", "port", "skip-verify"} {
+		if err := rootCmd.PersistentFlags().MarkDeprecated(f, "bwv is reached on the session bus; ignored"); err != nil {
+			panic(err)
+		}
+	}
 	rootCmd.PersistentFlags().BoolVar(&clientCmd.Debug, "debug", false, "enable debug logging")
 	rootCmd.PersistentFlags().BoolVar(&clientCmd.Quiet, "quiet", false, "disable all logging")
 
@@ -200,7 +249,10 @@ func init() {
 	rootCmd.Flags().StringSliceVarP(&vaultItem.Parameters, "params", "p", []string{}, "Retrieve the parameter(s) from a vault item (may be specified multiple times)")
 	rootCmd.Flags().StringSliceVarP(&vaultItem.Attachments, "attachments", "a", []string{}, "Retrieve the attachment(s) from a vault item (may be specified multiple times)")
 	rootCmd.Flags().StringVarP(&vaultItem.Path, "path", "P", "", "Path to the vault item")
-	rootCmd.Flags().StringVarP(&clientCmd.Token, "token", "t", "", "Token for accessing the server")
+	rootCmd.Flags().StringVarP(new(string), "token", "t", "", "")
+	if err := rootCmd.Flags().MarkDeprecated("token", "bwv is reached on the session bus; ignored"); err != nil {
+		panic(err)
+	}
 	rootCmd.Flags().StringVarP(&clientCmd.Output, "output", "o", "", "Output format (json, yaml, table, secret (default json))")
 	rootCmd.Flags().BoolVarP(&vaultItem.Notes, "notes", "n", false, "Retrieve the note attached to the vault item")
 	rootCmd.Flags().BoolVar(&vaultItem.SecureNotes, "secure-notes", false, "Restrict matches to Secure Note items")

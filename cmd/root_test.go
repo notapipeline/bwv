@@ -24,10 +24,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/pkg/bwv"
 	"github.com/notapipeline/bwv/pkg/cache"
 	"github.com/notapipeline/bwv/pkg/config"
-	"github.com/notapipeline/bwv/pkg/transport"
+	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 )
 
@@ -46,15 +47,27 @@ token: ocjJueD4tiXXdCNIDVhhiOyS9XOHxDXg
 		t.Fatal(err)
 	}
 
-	// Route the commands' client through whichever mock the test installs on
-	// transport.DefaultHttpClient, so they never reach the network.
+	// Route the commands' client to a stand-in bwv on the session bus.
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Skipf("no session bus: %v", err)
+	}
+	get := func(string, []string, []string, []string, bool) (string, *dbus.Error) {
+		return `{"message":{"value":"from the stand-in"}}`, nil
+	}
+	if err = conn.ExportMethodTable(map[string]any{"Get": get}, session.ObjectPath, session.Interface); err != nil {
+		t.Fatal(err)
+	}
 	onc := newBwvClient
 	newBwvClient = func(o bwv.Options) (*bwv.Client, error) {
-		o.HTTP = transport.DefaultHttpClient
+		o.Destination = conn.Names()[0]
 		return bwv.NewClient(o)
 	}
 
 	return func(t *testing.T) {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
 		newBwvClient = onc
 		config.ConfigPath = ocp
 		cache.Reset()
@@ -64,8 +77,6 @@ token: ocjJueD4tiXXdCNIDVhhiOyS9XOHxDXg
 func TestRootCmdRewriteArguments(t *testing.T) {
 	teardownSuite := setupSuite(t)
 	defer teardownSuite(t)
-
-	transport.DefaultHttpClient = &transport.MockHttpClient{}
 
 	// Create a new buffer to capture the command's output
 	buf := new(bytes.Buffer)
@@ -108,18 +119,14 @@ func TestRootCmd(t *testing.T) {
 			args:           []string{"bwv", "-t", "token"},
 			expectedError:  false,
 			expectedOutput: "",
-			mocks: func() {
-				transport.DefaultHttpClient = &transport.MockHttpClient{}
-			},
+			mocks:          func() {},
 		},
 		{
 			name:           "root command fails if no path specified",
 			args:           []string{"bwv", "-t", "token", "-p", "something"},
 			expectedError:  true,
 			expectedOutput: "Error: no path specified",
-			mocks: func() {
-				transport.DefaultHttpClient = &transport.MockHttpClient{}
-			},
+			mocks:          func() {},
 		},
 	}
 
@@ -164,6 +171,60 @@ func TestRootCmd(t *testing.T) {
 			actualOutput := buf.String()
 			if !strings.Contains(actualOutput, test.expectedOutput) {
 				t.Fatalf("Expected output to contain %q but got %q", test.expectedOutput, buf.String())
+			}
+		})
+	}
+}
+
+// toQuery must read the parameters exactly as the HTTP server did, so flags and
+// ?fields=… keep their meaning, artefacts included: a ?fields= appended to an
+// empty -f leaves a leading empty name, which matches nothing.
+func TestToQuery(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		parameters string
+		wantPath   string
+		want       types.Query
+	}{
+		{"path only", "development/github.com", "", "development/github.com", types.Query{}},
+		{"leading slash", "/development/github.com", "", "development/github.com", types.Query{}},
+		{
+			name:       "flags",
+			path:       "hello/world",
+			parameters: "attachments=id_rsa&fields=field1,field2&properties=param1,param2,notes&securenotes=true",
+			wantPath:   "hello/world",
+			want: types.Query{
+				Attachments: []string{"id_rsa"},
+				Fields:      []string{"field1", "field2"},
+				Properties:  []string{"param1", "param2", "notes"},
+				SecureNotes: true,
+			},
+		},
+		{
+			name:       "url parameters only",
+			path:       "development/github.com",
+			parameters: "fields=,full-access-token",
+			wantPath:   "development/github.com",
+			want:       types.Query{Fields: []string{"", "full-access-token"}},
+		},
+		{
+			name:       "escapes are decoded",
+			path:       "my%20folder/item",
+			parameters: "fields=a%2Cb,c+d",
+			wantPath:   "my folder/item",
+			want:       types.Query{Fields: []string{"a", "b", "c d"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path, q, err := toQuery(tt.path, tt.parameters)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if path != tt.wantPath || !reflect.DeepEqual(q, tt.want) {
+				t.Errorf("toQuery() = %q %+v, want %q %+v", path, q, tt.wantPath, tt.want)
 			}
 		})
 	}

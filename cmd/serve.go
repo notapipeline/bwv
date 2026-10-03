@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/pkg/bitw"
 	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/session"
@@ -147,19 +148,26 @@ var serveCmd = &cobra.Command{
 			autoloader = unix.NewAutoloader(server.Bwv)
 		}
 
-		if serve.PublishEnv {
-			publisher, err := session.NewPublisher(serve.SecretsTarget)
+		conn, err := dbus.ConnectSessionBus()
+		if err != nil {
+			fatal("could not connect to the session bus: %q", err)
+		}
+
+		// Only once the vault is unlocked is bwv put on the bus where clients
+		// find it, with the session environment already published.
+		server.Ready = func() error {
+			service, err := session.NewService(conn, server, serve.SecretsTarget)
 			if err != nil {
-				fatal("could not publish the session environment: %q", err)
+				return err
 			}
-			publish := func() error {
-				env, err := server.Bwv.Exports()
-				if err != nil {
-					log.Printf("[ERROR] some exports were skipped: %v", err)
+			if serve.PublishEnv {
+				publish := func() error {
+					env, err := server.Bwv.Exports()
+					if err != nil {
+						log.Printf("[ERROR] some exports were skipped: %v", err)
+					}
+					return service.Publish(env)
 				}
-				return publisher.Publish(env)
-			}
-			server.Ready = func() error {
 				if err := publish(); err != nil {
 					return err
 				}
@@ -168,8 +176,8 @@ var serveCmd = &cobra.Command{
 						log.Printf("[ERROR] %v", err)
 					}
 				})
-				return nil
 			}
+			return session.Claim(conn)
 		}
 
 		signal.Notify(signals, syscall.SIGHUP)

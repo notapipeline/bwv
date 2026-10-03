@@ -16,8 +16,12 @@
 package types
 
 import (
+	"errors"
 	"fmt"
 )
+
+// ErrNotFound is returned when nothing in the vault matches a lookup.
+var ErrNotFound = errors.New("not found")
 
 type MissingTypeError struct {
 	Value []byte

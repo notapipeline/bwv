@@ -20,81 +20,77 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strconv"
-	"strings"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/godbus/dbus/v5"
+	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 )
 
-// newTestClient stands up a fake bwv server that serves the kdf endpoint and
-// hands every other request to handler, and returns a Client pointed at it.
-// requests records the query string of each secret request so tests can assert
-// on what the client actually asked for.
-func newTestClient(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) (*Client, *[]url.Values) {
+func sessionBus(t *testing.T) *dbus.Conn {
 	t.Helper()
-
-	og := getSecrets
-	getSecrets = func(bool) map[string][]byte {
-		return map[string][]byte{
-			"BW_PASSWORD": []byte("masterpw"),
-			"BW_EMAIL":    []byte("email@example.com"),
-		}
-	}
-	t.Cleanup(func() { getSecrets = og })
-
-	var requests []url.Values
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/kdf" {
-			// A low iteration count keeps the key derivation cheap; the
-			// client only has to agree with the server, not be slow.
-			_ = json.NewEncoder(w).Encode(types.KDFInfo{Type: types.KDFTypePBKDF2, Iterations: 1000})
-			return
-		}
-
-		if auth := r.Header.Get("Authorization"); !strings.HasPrefix(auth, "Bearer ") || len(auth) < 10 {
-			t.Errorf("request for %s carried no bearer token (got %q)", r.URL.Path, auth)
-		}
-
-		requests = append(requests, r.URL.Query())
-		handler(w, r)
-	}))
-	t.Cleanup(server.Close)
-
-	u, err := url.Parse(server.URL)
+	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("no session bus: %v", err)
 	}
-	port, err := strconv.Atoi(u.Port())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	c, err := NewClient(Options{Server: u.Hostname(), Port: port, Token: "testtoken", SkipVerify: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c, &requests
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
 }
 
-func respond(t *testing.T, w http.ResponseWriter, message any) {
+// newTestClient stands up a fake bwv on the session bus that answers Get with
+// handler, and returns a Client pointed at it. queries records what the client
+// asked for.
+func newTestClient(t *testing.T, handler func(path string, q types.Query) (any, *dbus.Error)) (*Client, func() []types.Query) {
 	t.Helper()
-	if err := json.NewEncoder(w).Encode(types.SecretResponse{Message: message}); err != nil {
+
+	var (
+		mu      sync.Mutex
+		queries []types.Query
+	)
+	server := sessionBus(t)
+	get := func(path string, properties, fields, attachments []string, secureNotes bool) (string, *dbus.Error) {
+		q := types.Query{Properties: properties, Fields: fields, Attachments: attachments, SecureNotes: secureNotes}
+		mu.Lock()
+		queries = append(queries, q)
+		mu.Unlock()
+		message, dbusErr := handler(path, q)
+		if dbusErr != nil {
+			return "", dbusErr
+		}
+		b, err := json.Marshal(types.SecretResponse{Message: message})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b), nil
+	}
+	if err := server.ExportMethodTable(map[string]any{"Get": get}, session.ObjectPath, session.Interface); err != nil {
 		t.Fatal(err)
 	}
+
+	c, err := NewClient(Options{Conn: sessionBus(t), Destination: server.Names()[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, func() []types.Query {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(queries)
+	}
+}
+
+func respond(message any) func(string, types.Query) (any, *dbus.Error) {
+	return func(string, types.Query) (any, *dbus.Error) { return message, nil }
 }
 
 func TestGetProperties(t *testing.T) {
-	c, requests := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		respond(t, w, map[string]any{
-			"name":      "acmecorp",
-			"company":   "Acme Corp Ltd",
-			"firstname": "Oliver",
-		})
-	})
+	c, queries := newTestClient(t, respond(map[string]any{
+		"name":      "acmecorp",
+		"company":   "Acme Corp Ltd",
+		"firstname": "Oliver",
+	}))
 
 	got, err := c.GetProperties(context.Background(), "choclab/customers/acmecorp", "company", "firstname")
 	if err != nil {
@@ -113,12 +109,23 @@ func TestGetProperties(t *testing.T) {
 
 	// name is asked for so the server never collapses the response to
 	// {"value": x}, but it must not leak into the result.
-	props := (*requests)[0].Get("properties")
-	if !strings.Contains(props, "name") {
+	if props := queries()[0].Properties; !slices.Contains(props, "name") {
 		t.Errorf("properties %q should have carried name", props)
 	}
 	if _, ok := got["name"]; ok {
 		t.Error("name should have been dropped from the result")
+	}
+}
+
+func TestGetFieldsAsksForFields(t *testing.T) {
+	c, queries := newTestClient(t, respond(map[string]any{"name": "github.com", "token": "t"}))
+
+	if _, err := c.GetFields(context.Background(), "development/github.com", "token"); err != nil {
+		t.Fatal(err)
+	}
+	q := queries()[0]
+	if !slices.Equal(q.Fields, []string{"token"}) || !slices.Equal(q.Properties, []string{"name"}) {
+		t.Errorf("asked for %+v, want fields [token] and properties [name]", q)
 	}
 }
 
@@ -136,9 +143,7 @@ func TestGetPropertiesNoSelection(t *testing.T) {
 		}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				respond(t, w, tt.message)
-			})
+			c, _ := newTestClient(t, respond(tt.message))
 
 			got, err := c.GetProperties(context.Background(), "*/id_rsa.acmecorp", "notes")
 			if !errors.Is(err, ErrNoSelection) {
@@ -152,12 +157,10 @@ func TestGetPropertiesNoSelection(t *testing.T) {
 }
 
 func TestGetPropertiesMultipleItems(t *testing.T) {
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		respond(t, w, map[string]any{
-			"11111111-1111-1111-1111-111111111111": map[string]any{"name": "one", "username": "a"},
-			"22222222-2222-2222-2222-222222222222": map[string]any{"name": "two", "username": "b"},
-		})
-	})
+	c, _ := newTestClient(t, respond(map[string]any{
+		"11111111-1111-1111-1111-111111111111": map[string]any{"name": "one", "username": "a"},
+		"22222222-2222-2222-2222-222222222222": map[string]any{"name": "two", "username": "b"},
+	}))
 
 	if _, err := c.GetProperties(context.Background(), "choclab/*", "username"); !errors.Is(err, ErrMultipleItems) {
 		t.Fatalf("err = %v, want ErrMultipleItems", err)
@@ -165,15 +168,13 @@ func TestGetPropertiesMultipleItems(t *testing.T) {
 }
 
 func TestGetReturnsTypedCiphers(t *testing.T) {
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		respond(t, w, []any{map[string]any{
-			"id":       "33333333-3333-3333-3333-333333333333",
-			"name":     "acmecorp",
-			"type":     4,
-			"notes":    "a note",
-			"identity": map[string]any{"company": "Acme Corp Ltd"},
-		}})
-	})
+	c, _ := newTestClient(t, respond([]any{map[string]any{
+		"id":       "33333333-3333-3333-3333-333333333333",
+		"name":     "acmecorp",
+		"type":     4,
+		"notes":    "a note",
+		"identity": map[string]any{"company": "Acme Corp Ltd"},
+	}}))
 
 	got, err := c.Get(context.Background(), "choclab/customers/acmecorp")
 	if err != nil {
@@ -195,12 +196,10 @@ func TestGetReturnsTypedCiphers(t *testing.T) {
 }
 
 func TestGetAttachmentsDecodes(t *testing.T) {
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		respond(t, w, map[string]any{
-			"name":       "some-item",
-			"secret.txt": base64.StdEncoding.EncodeToString([]byte("hello")),
-		})
-	})
+	c, _ := newTestClient(t, respond(map[string]any{
+		"name":       "some-item",
+		"secret.txt": base64.StdEncoding.EncodeToString([]byte("hello")),
+	}))
 
 	got, err := c.GetAttachments(context.Background(), "example/test", "secret.txt")
 	if err != nil {
@@ -212,24 +211,56 @@ func TestGetAttachmentsDecodes(t *testing.T) {
 }
 
 func TestNoNamesRequested(t *testing.T) {
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		t.Error("no request should have been made")
-	})
+	c, queries := newTestClient(t, respond(nil))
 
 	if _, err := c.GetFields(context.Background(), "example/test"); err == nil {
 		t.Fatal("expected an error when no fields are named")
 	}
+	if len(queries()) != 0 {
+		t.Errorf("made %d requests, want none", len(queries()))
+	}
 }
 
-// The credential store being empty must fail loudly rather than sending an
-// unauthenticated request.
-func TestMissingCredentials(t *testing.T) {
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		t.Error("no request should have been made")
+func TestNotFound(t *testing.T) {
+	c, _ := newTestClient(t, func(path string, _ types.Query) (any, *dbus.Error) {
+		return nil, dbus.NewError(session.ErrNotFound, []any{"path '" + path + "' not found"})
 	})
-	getSecrets = func(bool) map[string][]byte { return map[string][]byte{} }
 
-	if _, err := c.GetProperties(context.Background(), "example/test", "username"); err == nil {
-		t.Fatal("expected an error with no credentials available")
+	_, err := c.GetFields(context.Background(), "nothing", "token")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// With Retry set, the client waits out a bwv that is not on the bus yet, then
+// gives up.
+func TestRetryWhileBwvIsAbsent(t *testing.T) {
+	const retry = 300 * time.Millisecond
+	c, err := NewClient(Options{Conn: sessionBus(t), Destination: "io.github.notapipeline.BwvTest.Absent", Retry: retry})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	if _, err = c.Get(context.Background(), "example/test"); err == nil {
+		t.Fatal("expected an error with nothing on the bus")
+	}
+	if elapsed := time.Since(start); elapsed < retry {
+		t.Errorf("gave up after %s, want at least %s", elapsed, retry)
+	}
+}
+
+// A caller's connection stays the caller's to close.
+func TestCloseLeavesCallerConnOpen(t *testing.T) {
+	conn := sessionBus(t)
+	c, err := NewClient(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !conn.Connected() {
+		t.Error("Close closed the caller's connection")
 	}
 }

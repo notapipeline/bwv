@@ -15,42 +15,30 @@
  */
 
 // Package bwv is a client for a running bwv server, for applications that want
-// to read secrets from the local vault daemon without reimplementing the
-// handshake.
-//
-// The server authenticates a caller with a token encrypted under the user's
-// master password, which means fetching the server's KDF parameters first. This
-// package owns that exchange: construct a Client and the credentials are
-// resolved from the environment or the platform credential store on the first
-// request.
+// to read secrets from the local vault daemon. bwv serves the vault to the
+// user's own processes on the session bus.
 //
 //	c, err := bwv.NewClient(bwv.Options{})
 //	if err != nil {
 //	        return err
 //	}
+//	defer c.Close()
 //
 //	values, err := c.GetProperties(ctx, "choclab/customers/acmecorp", "company")
 package bwv
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"slices"
-	"strings"
-	"sync"
 	"time"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/pkg/bitw"
-	"github.com/notapipeline/bwv/pkg/config"
-	"github.com/notapipeline/bwv/pkg/crypto"
-	"github.com/notapipeline/bwv/pkg/tools"
-	"github.com/notapipeline/bwv/pkg/transport"
+	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 )
 
@@ -64,115 +52,73 @@ var ErrNoSelection = errors.New("bwv: none of the requested values exist on the 
 // item. Use Get for wildcard paths.
 var ErrMultipleItems = errors.New("bwv: path matched more than one item")
 
-// getSecrets is indirected for testing.
-var getSecrets = tools.GetSecretsFromUserEnvOrStore
+// ErrNotFound is returned when nothing in the vault matches the path.
+var ErrNotFound = types.ErrNotFound
 
-// Options configures a Client. The zero value talks to a bwv server on
-// localhost:6277, taking anything it needs from the client config file and the
-// credential store.
+// Query selects what Raw returns from the items matching a path.
+type Query = types.Query
+
+// Options configures a Client. The zero value talks to bwv on the session bus.
 type Options struct {
-	// Server is the address of the bwv server. Defaults to the client config's
-	// address, then "localhost".
-	Server string
-
-	// Port the bwv server listens on. Defaults to the client config's port,
-	// then bitw.DefaultPort.
-	Port int
-
-	// Token is the API token for this address. When empty it is taken from
-	// BW_CLIENTSECRET, then BW_PASSWORD, then the client config.
-	Token string
-
-	// SkipVerify disables verification of the server's TLS certificate.
-	SkipVerify bool
-
-	// Timeout bounds a single request. Defaults to 10s.
+	// Timeout bounds a single call. Defaults to 10s.
 	Timeout time.Duration
 
-	// Retry is how long to keep retrying a failed request. Zero - the default -
-	// attempts each request once, which is what you want against a daemon that
-	// is either up or is not. The bwv CLI sets this so it can ride out a server
-	// that is still starting.
+	// Retry is how long to keep retrying while bwv is not on the bus. Zero -
+	// the default - attempts each call once, which is what you want against a
+	// daemon that is either up or is not. The bwv CLI sets this so it can ride
+	// out a server that is still starting.
 	Retry time.Duration
 
-	// HTTP replaces the client built from Timeout, Retry and SkipVerify. Set it
-	// when the caller already owns a transport, or to drive the client from a
-	// test double.
-	HTTP transport.HttpClient
+	// Conn is the bus connection to use, and stays the caller's to close. When
+	// nil, the Client opens a private session bus connection of its own.
+	Conn *dbus.Conn
+
+	// Destination is the bus name bwv is reached at. Defaults to
+	// session.BusName; set it to point the client at a test double.
+	Destination string
 }
 
-// Client reads secrets from a bwv server.
+// Client reads secrets from bwv.
 type Client struct {
-	opts Options
-	http transport.HttpClient
-	base string
-
-	// The encrypted token costs a full KDF derivation, so it is built once on
-	// the first request rather than in NewClient - constructing a client must
-	// not block on the daemon being up.
-	once  sync.Once
-	token string
-	err   error
+	opts  Options
+	conn  *dbus.Conn
+	owned bool
 }
 
-// NewClient returns a Client for the bwv server described by o, filling any
-// blanks from the client config file.
+// NewClient returns a Client for bwv. bwv does not have to be running yet:
+// only the bus has to be reachable.
 func NewClient(o Options) (*Client, error) {
-	if o.Server == "" || o.Port == 0 || o.Token == "" {
-		if err := applyConfig(&o); err != nil {
-			return nil, err
-		}
-	}
-
 	if o.Timeout == 0 {
 		o.Timeout = 10 * time.Second
 	}
-
-	httpClient := o.HTTP
-	if httpClient == nil {
-		httpClient = transport.NewHttpClient(
-			&tls.Config{InsecureSkipVerify: o.SkipVerify}, //nolint:gosec // opt-in, off by default
-			o.Timeout, o.Retry)
+	if o.Destination == "" {
+		o.Destination = session.BusName
 	}
 
-	return &Client{
-		opts: o,
-		base: fmt.Sprintf("https://%s:%d", o.Server, o.Port),
-		http: httpClient,
-	}, nil
+	c := &Client{opts: o, conn: o.Conn}
+	if c.conn == nil {
+		conn, err := dbus.ConnectSessionBus()
+		if err != nil {
+			return nil, fmt.Errorf("bwv: could not connect to the session bus: %w", err)
+		}
+		c.conn, c.owned = conn, true
+	}
+	return c, nil
 }
 
-// applyConfig fills the address, port and token from the client config file. A
-// missing config file is not an error: the defaults and the credential store
-// cover the common case of a server on localhost.
-func applyConfig(o *Options) error {
-	c := config.New()
-	if err := c.Load(config.ConfigModeClient); err != nil {
-		return fmt.Errorf("bwv: could not load client config: %w", err)
+// Close releases the bus connection the Client opened; a connection passed in
+// Options.Conn is left open.
+func (c *Client) Close() error {
+	if !c.owned {
+		return nil
 	}
-
-	if o.Server == "" {
-		if o.Server = c.Address; o.Server == "" {
-			o.Server = "localhost"
-		}
-	}
-
-	if o.Port == 0 {
-		if o.Port = c.Port; o.Port == 0 {
-			o.Port = bitw.DefaultPort
-		}
-	}
-
-	if o.Token == "" {
-		o.Token = c.Token
-	}
-	return nil
+	return c.conn.Close()
 }
 
 // Get returns every item matching path, decrypted in full. path may contain the
 // wildcards the server understands ("*", "folder/*", "*/name").
 func (c *Client) Get(ctx context.Context, path string) ([]bitw.DecryptedCipher, error) {
-	message, err := c.Raw(ctx, path, "")
+	message, err := c.Raw(ctx, path, Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -213,33 +159,61 @@ func (c *Client) GetAttachments(ctx context.Context, path string, names ...strin
 	return decoded, nil
 }
 
-// Raw returns the server's response for path and query verbatim. The response
+// Raw returns the server's response for path and q verbatim. The response
 // shape varies with what was asked for, so prefer Get, GetProperties,
 // GetFields or GetAttachments; this exists for the CLI, which renders the
 // server's shapes as documented.
-func (c *Client) Raw(ctx context.Context, path, query string) (types.SecretResponse, error) {
-	var response types.SecretResponse
-
-	token, err := c.authToken(ctx)
-	if err != nil {
+func (c *Client) Raw(ctx context.Context, path string, q Query) (types.SecretResponse, error) {
+	var (
+		response types.SecretResponse
+		body     string
+	)
+	if err := c.call(ctx, &body, path, q); err != nil {
 		return response, err
 	}
-
-	var address = c.base + "/" + strings.TrimLeft(path, "/")
-	if query != "" {
-		address += "?" + query
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return response, err
-	}
-
-	ctx = context.WithValue(ctx, transport.AuthToken{}, token)
-	if err := c.http.DoWithBackoff(ctx, req, &response); err != nil {
-		return response, err
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		return response, fmt.Errorf("bwv: unexpected response for %q: %w", path, err)
 	}
 	return response, nil
+}
+
+// call invokes Get, retrying for up to Options.Retry while bwv is not on the
+// bus.
+func (c *Client) call(ctx context.Context, body *string, path string, q Query) error {
+	var (
+		obj      = c.conn.Object(c.opts.Destination, session.ObjectPath)
+		deadline = time.Now().Add(c.opts.Retry)
+	)
+	for {
+		callCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
+		err := obj.CallWithContext(callCtx, session.Interface+".Get", 0,
+			path, q.Properties, q.Fields, q.Attachments, q.SecureNotes).Store(body)
+		cancel()
+
+		var dbusErr dbus.Error
+		switch {
+		case err == nil:
+			return nil
+		case !errors.As(err, &dbusErr):
+			return fmt.Errorf("bwv: %w", err)
+		case dbusErr.Name == session.ErrNotFound:
+			return fmt.Errorf("bwv: %s: %w", dbusErr.Error(), ErrNotFound)
+		case !absent(dbusErr) || time.Now().After(deadline):
+			return fmt.Errorf("bwv: %w", err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// absent reports whether err means nothing owns the destination yet.
+func absent(err dbus.Error) bool {
+	return err.Name == "org.freedesktop.DBus.Error.ServiceUnknown" ||
+		err.Name == "org.freedesktop.DBus.Error.NameHasNoOwner"
 }
 
 // values asks for a single selection kind and returns it as a flat map.
@@ -255,15 +229,17 @@ func (c *Client) values(ctx context.Context, path, kind string, names []string) 
 		return nil, fmt.Errorf("bwv: no %s requested for %q", kind, path)
 	}
 
-	query := url.Values{
-		kind:         {strings.Join(names, ",")},
-		"properties": {"name"},
-	}
-	if kind == "properties" {
-		query.Set("properties", strings.Join(append([]string{"name"}, names...), ","))
+	var q = Query{Properties: []string{"name"}}
+	switch kind {
+	case "properties":
+		q.Properties = append(q.Properties, names...)
+	case "fields":
+		q.Fields = names
+	case "attachments":
+		q.Attachments = names
 	}
 
-	response, err := c.Raw(ctx, path, query.Encode())
+	response, err := c.Raw(ctx, path, q)
 	if err != nil {
 		return nil, err
 	}
@@ -306,50 +282,6 @@ func flatten(message any) (map[string]string, error) {
 		}
 	}
 	return values, nil
-}
-
-// Token returns the bearer token this client authenticates with: the API token
-// encrypted with a key derived from the master password, which is what the
-// server checks. Get and the rest apply it themselves; this is for callers
-// driving the server's admin endpoints directly.
-func (c *Client) Token(ctx context.Context) (string, error) {
-	return c.authToken(ctx)
-}
-
-// authToken returns the bearer token for the server, deriving it once.
-func (c *Client) authToken(ctx context.Context) (string, error) {
-	c.once.Do(func() { c.token, c.err = c.encryptToken(ctx) })
-	return c.token, c.err
-}
-
-// encryptToken encrypts the API token with a key derived from the master
-// password, which is what the server checks it against. The KDF parameters have
-// to come from the server so both sides derive the same key.
-func (c *Client) encryptToken(ctx context.Context) (string, error) {
-	var secrets = getSecrets(false)
-
-	password, email := secrets["BW_PASSWORD"], secrets["BW_EMAIL"]
-	if len(password) == 0 || len(email) == 0 {
-		return "", errors.New("bwv: no Bitwarden credentials available to authenticate with the server")
-	}
-
-	token := c.opts.Token
-	if token == "" {
-		if token = string(secrets["BW_CLIENTSECRET"]); token == "" {
-			token = string(password)
-		}
-	}
-
-	var kdf types.KDFInfo
-	if err := c.http.Get(ctx, c.base+"/api/v1/kdf", &kdf); err != nil {
-		return "", fmt.Errorf("bwv: could not read kdf info from the server: %w", err)
-	}
-
-	encrypted, err := crypto.Encrypt(password, string(email), token, kdf)
-	if err != nil {
-		return "", fmt.Errorf("bwv: could not encrypt the api token: %w", err)
-	}
-	return encrypted, nil
 }
 
 // remarshal moves a decoded any into a typed value.

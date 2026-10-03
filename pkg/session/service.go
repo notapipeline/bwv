@@ -14,12 +14,13 @@
  *  limitations under the License.
  */
 
-// Package session publishes vault values into the systemd user manager's
-// environment, so units and shells start with their tokens without asking the
-// vault, and announces rotations on the session bus.
+// Package session is bwv on the session bus: it serves the vault to the user's
+// own processes, and publishes vault values into the systemd user manager's
+// environment so units and shells start with their tokens without asking.
 package session
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -31,12 +32,17 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
+	"github.com/notapipeline/bwv/pkg/types"
 )
 
 const (
 	BusName    = "io.github.notapipeline.Bwv"
 	ObjectPath = dbus.ObjectPath("/io/github/notapipeline/Bwv")
 	Interface  = "io.github.notapipeline.Bwv"
+
+	// ErrNotFound and ErrFailed are the D-Bus error names Get fails with.
+	ErrNotFound = Interface + ".Error.NotFound"
+	ErrFailed   = Interface + ".Error.Failed"
 
 	// GenerationVar carries the Generation the published environment belongs
 	// to, so anything inheriting it can tell whether its tokens are current.
@@ -46,7 +52,12 @@ const (
 	DefaultTarget = "bwv-secrets.target"
 )
 
-// manager is the slice of org.freedesktop.systemd1.Manager the publisher uses.
+// Vault answers Get.
+type Vault interface {
+	Lookup(path string, q types.Query) (types.SecretResponse, error)
+}
+
+// manager is the slice of org.freedesktop.systemd1.Manager the service uses.
 type manager interface {
 	UnsetAndSetEnvironment(unset, set []string) error
 	TryRestartUnit(name string) error
@@ -62,35 +73,26 @@ func (m systemdManager) TryRestartUnit(name string) error {
 	return m.obj.Call("org.freedesktop.systemd1.Manager.TryRestartUnit", 0, name, "replace").Err
 }
 
-// Publisher keeps the user manager's environment in step with the vault and
-// serves the Generation property and SecretsRotated signal.
-type Publisher struct {
+// Service is the bwv object on the session bus: the Get method, the
+// Generation property and the SecretsRotated signal.
+type Service struct {
 	mu        sync.Mutex
 	conn      *dbus.Conn
+	vault     Vault
 	manager   manager
 	props     *prop.Properties
 	target    string
 	published map[string]string
 }
 
-// NewPublisher connects to the user bus and claims BusName.
-func NewPublisher(target string) (*Publisher, error) {
-	conn, err := dbus.ConnectSessionBus()
-	if err != nil {
-		return nil, fmt.Errorf("could not connect to the session bus: %w", err)
-	}
-
-	p, err := newPublisher(conn, systemdManager{conn.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")}, target)
-	if err == nil {
-		err = claim(conn)
-	}
-	if err != nil {
-		return nil, errors.Join(err, conn.Close())
-	}
-	return p, nil
+// NewService exports the bwv object on conn, restarting target on rotation. It
+// does not claim BusName: call Claim once the service is ready to be found.
+func NewService(conn *dbus.Conn, vault Vault, target string) (*Service, error) {
+	return newService(conn, vault, systemdManager{conn.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")}, target)
 }
 
-func claim(conn *dbus.Conn) error {
+// Claim takes BusName on conn, failing if another bwv holds it.
+func Claim(conn *dbus.Conn) error {
 	reply, err := conn.RequestName(BusName, dbus.NameFlagDoNotQueue)
 	if err != nil {
 		return fmt.Errorf("could not request %s: %w", BusName, err)
@@ -101,7 +103,9 @@ func claim(conn *dbus.Conn) error {
 	return nil
 }
 
-func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error) {
+func newService(conn *dbus.Conn, vault Vault, m manager, target string) (*Service, error) {
+	s := &Service{conn: conn, vault: vault, manager: m, target: target}
+
 	// Seeded from the clock so a restarted bwv never repeats a generation a
 	// shell has already seen.
 	props, err := prop.Export(conn, ObjectPath, prop.Map{Interface: {
@@ -110,6 +114,11 @@ func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error)
 	if err != nil {
 		return nil, fmt.Errorf("could not export properties: %w", err)
 	}
+	s.props = props
+
+	if err = conn.ExportMethodTable(map[string]any{"Get": s.get}, ObjectPath, Interface); err != nil {
+		return nil, fmt.Errorf("could not export methods: %w", err)
+	}
 
 	node := &introspect.Node{
 		Name: string(ObjectPath),
@@ -117,7 +126,18 @@ func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error)
 			introspect.IntrospectData,
 			prop.IntrospectData,
 			{
-				Name:       Interface,
+				Name: Interface,
+				Methods: []introspect.Method{{
+					Name: "Get",
+					Args: []introspect.Arg{
+						{Name: "path", Type: "s", Direction: "in"},
+						{Name: "properties", Type: "as", Direction: "in"},
+						{Name: "fields", Type: "as", Direction: "in"},
+						{Name: "attachments", Type: "as", Direction: "in"},
+						{Name: "securenotes", Type: "b", Direction: "in"},
+						{Name: "response", Type: "s", Direction: "out"},
+					},
+				}},
 				Properties: props.Introspection(Interface),
 				Signals: []introspect.Signal{{
 					Name: "SecretsRotated",
@@ -129,8 +149,28 @@ func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error)
 	if err = conn.Export(introspect.NewIntrospectable(node), ObjectPath, "org.freedesktop.DBus.Introspectable"); err != nil {
 		return nil, fmt.Errorf("could not export introspection: %w", err)
 	}
+	return s, nil
+}
 
-	return &Publisher{conn: conn, manager: m, props: props, target: target}, nil
+// get answers the Get method with the JSON encoded response for path.
+func (s *Service) get(path string, properties, fields, attachments []string, secureNotes bool) (string, *dbus.Error) {
+	q := types.Query{Properties: properties, Fields: fields, Attachments: attachments, SecureNotes: secureNotes}
+	log.Printf("[GET] %s %+v", path, q)
+
+	response, err := s.vault.Lookup(path, q)
+	if errors.Is(err, types.ErrNotFound) {
+		return "", dbus.NewError(ErrNotFound, []any{err.Error()})
+	}
+	if err != nil {
+		log.Printf("[ERROR] %s: %v", path, err)
+		return "", dbus.NewError(ErrFailed, []any{err.Error()})
+	}
+
+	b, err := json.Marshal(response)
+	if err != nil {
+		return "", dbus.NewError(ErrFailed, []any{err.Error()})
+	}
+	return string(b), nil
 }
 
 // Publish sets env, plus GenerationVar, in the user manager, unsetting
@@ -138,23 +178,23 @@ func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error)
 // rotation: Generation is bumped, SecretsRotated emitted and the target
 // restarted. A failed publish leaves the published state alone, so the next
 // call retries it.
-func (p *Publisher) Publish(env map[string]string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (s *Service) Publish(env map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	if p.published != nil && maps.Equal(env, p.published) {
+	if s.published != nil && maps.Equal(env, s.published) {
 		return nil
 	}
 
-	startup := p.published == nil
-	generation := p.props.GetMust(Interface, "Generation").(uint64)
+	startup := s.published == nil
+	generation := s.props.GetMust(Interface, "Generation").(uint64)
 	if !startup {
 		generation++
 	}
 
 	var unset []string
 	set := []string{fmt.Sprintf("%s=%d", GenerationVar, generation)}
-	for k := range p.published {
+	for k := range s.published {
 		if _, ok := env[k]; !ok {
 			unset = append(unset, k)
 		}
@@ -169,17 +209,17 @@ func (p *Publisher) Publish(env map[string]string) error {
 	sort.Strings(unset)
 	sort.Strings(set)
 
-	if err := p.manager.UnsetAndSetEnvironment(unset, set); err != nil {
+	if err := s.manager.UnsetAndSetEnvironment(unset, set); err != nil {
 		return fmt.Errorf("could not set the session environment: %w", err)
 	}
-	p.published = maps.Clone(env)
+	s.published = maps.Clone(env)
 	if startup {
 		return nil
 	}
 
-	p.props.SetMust(Interface, "Generation", generation)
+	s.props.SetMust(Interface, "Generation", generation)
 	return errors.Join(
-		p.conn.Emit(ObjectPath, Interface+".SecretsRotated", generation),
-		p.manager.TryRestartUnit(p.target),
+		s.conn.Emit(ObjectPath, Interface+".SecretsRotated", generation),
+		s.manager.TryRestartUnit(s.target),
 	)
 }

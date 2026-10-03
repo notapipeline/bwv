@@ -45,19 +45,10 @@ var fatal func(format string, v ...any) = func(format string, v ...any) {
 // newBwvClient is indirected so tests can drive the commands without a server.
 var newBwvClient = bwv.NewClient
 
-// client returns a client for the bwv server described by the command flags.
-//
-// The retry budget is deliberately short: the shared transport retries for 15
-// minutes, which suits the server's own calls to Bitwarden but leaves someone
-// running `bwv secret/path` staring at a prompt when the daemon is down.
+// client returns a client for the bwv server on the session bus, waiting a
+// while for a server that is still starting.
 func client() (*bwv.Client, error) {
-	return newBwvClient(bwv.Options{
-		Server:     clientCmd.Server,
-		Port:       clientCmd.Port,
-		Token:      clientCmd.Token,
-		SkipVerify: clientCmd.SkipVerify,
-		Retry:      30 * time.Second,
-	})
+	return newBwvClient(bwv.Options{Retry: 30 * time.Second})
 }
 
 func printResponse(r types.SecretResponse) error {
