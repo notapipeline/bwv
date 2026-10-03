@@ -19,8 +19,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -357,9 +360,12 @@ func (d *DecryptedCipher) DecryptUrl(attachment *types.Attachment, expectedSize 
 	}
 	req.Header.Set("cache-control", "no-cache")
 
-	log.Println("sending request to", attachment.URL)
+	// The URL is pre-signed: its query string is a credential.
+	var location = redact(attachment.URL)
+	log.Println("sending request to", location)
 	if err = transport.DefaultHttpClient.DoWithBackoff(ctx, req, &msg); err != nil {
-		log.Println("error sending request to", attachment.URL, err)
+		err = redactErr(err)
+		log.Println("error sending request to", location, err)
 		return nil, err
 	}
 
@@ -368,19 +374,37 @@ func (d *DecryptedCipher) DecryptUrl(attachment *types.Attachment, expectedSize 
 	}
 
 	if len(data) != expectedSize {
-		log.Printf("received %d bytes from %s expected %d\n", len(data), attachment.URL, expectedSize)
-		return nil, err
+		return nil, fmt.Errorf("received %d bytes from %s, expected %d", len(data), location, expectedSize)
 	}
 
 	if key, err = d.bwv.Secrets.DecryptCipher(*attachment.Key, itemKey); err != nil {
-		log.Println("error decrypting", attachment.URL, err)
+		log.Println("error decrypting", location, err)
 		return nil, err
 	}
 
 	mac, key = key[32:], key[:32]
 	if decrypted, err = crypto.DecryptAes(data, key, mac); err != nil {
-		log.Println("error decrypting", attachment.URL, err)
+		log.Println("error decrypting", location, err)
 		return nil, err
 	}
 	return decrypted, nil
+}
+
+// redact strips the query string, and with it any signature, from a URL.
+func redact(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "<unparseable url>"
+	}
+	u.RawQuery, u.Fragment = "", ""
+	return u.String()
+}
+
+// redactErr strips the query string from the URL a *url.Error quotes.
+func redactErr(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		ue.URL = redact(ue.URL)
+	}
+	return err
 }
