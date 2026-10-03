@@ -26,6 +26,7 @@ import (
 	"log"
 	"maps"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,6 +48,10 @@ const (
 	// GenerationVar carries the Generation the published environment belongs
 	// to, so anything inheriting it can tell whether its tokens are current.
 	GenerationVar = "BWV_GENERATION"
+
+	// ExportsVar lists, comma-separated, the variables the vault exported, so
+	// a shell can import exactly those from the user manager on a rotation.
+	ExportsVar = "BWV_EXPORTS"
 
 	// DefaultTarget is restarted on rotation; consumers join it with PartOf=.
 	DefaultTarget = "bwv-secrets.target"
@@ -173,7 +178,7 @@ func (s *Service) get(path string, properties, fields, attachments []string, sec
 	return string(b), nil
 }
 
-// Publish sets env, plus GenerationVar, in the user manager, unsetting
+// Publish sets env, plus GenerationVar and ExportsVar, in the user manager, unsetting
 // variables no longer exported. Every change after the first publish is a
 // rotation: Generation is bumped, SecretsRotated emitted and the target
 // restarted. A failed publish leaves the published state alone, so the next
@@ -192,21 +197,26 @@ func (s *Service) Publish(env map[string]string) error {
 		generation++
 	}
 
-	var unset []string
-	set := []string{fmt.Sprintf("%s=%d", GenerationVar, generation)}
+	var unset, names []string
 	for k := range s.published {
 		if _, ok := env[k]; !ok {
 			unset = append(unset, k)
 		}
 	}
+	var set []string
 	for k, v := range env {
-		if k == GenerationVar {
-			log.Printf("[ERROR] %s is reserved; ignoring the vault's export of it", GenerationVar)
+		if k == GenerationVar || k == ExportsVar {
+			log.Printf("[ERROR] %s is reserved; ignoring the vault's export of it", k)
 			continue
 		}
+		names = append(names, k)
 		set = append(set, k+"="+v)
 	}
 	sort.Strings(unset)
+	sort.Strings(names)
+	set = append(set,
+		fmt.Sprintf("%s=%d", GenerationVar, generation),
+		ExportsVar+"="+strings.Join(names, ","))
 	sort.Strings(set)
 
 	if err := s.manager.UnsetAndSetEnvironment(unset, set); err != nil {

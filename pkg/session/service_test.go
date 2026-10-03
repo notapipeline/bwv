@@ -109,7 +109,7 @@ func TestPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, restarts := m.calls()
-	if want := []string{"A=1", "B=2", genVar(start)}; len(env) != 1 || len(env[0].unset) != 0 || !slices.Equal(env[0].set, want) {
+	if want := []string{"A=1", "B=2", ExportsVar + "=A,B", genVar(start)}; len(env) != 1 || len(env[0].unset) != 0 || !slices.Equal(env[0].set, want) {
 		t.Fatalf("environment calls = %v, want one setting %v", env, want)
 	}
 	if len(restarts) != 0 || generation() != start {
@@ -121,7 +121,7 @@ func TestPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, restarts = m.calls()
-	if got, want := env[len(env)-1], []string{"A=9", genVar(start + 1), "C=3"}; !slices.Equal(got.unset, []string{"B"}) || !slices.Equal(got.set, want) {
+	if got, want := env[len(env)-1], []string{"A=9", ExportsVar + "=A,C", genVar(start + 1), "C=3"}; !slices.Equal(got.unset, []string{"B"}) || !slices.Equal(got.set, want) {
 		t.Errorf("rotation environment call = %v, want unset [B] set %v", got, want)
 	}
 	if !slices.Equal(restarts, []string{DefaultTarget}) {
@@ -217,6 +217,29 @@ func TestGet(t *testing.T) {
 		var dbusErr dbus.Error
 		if !errors.As(err, &dbusErr) || dbusErr.Name != name {
 			t.Errorf("Get(%q) error = %v, want %s", path, err, name)
+		}
+	}
+}
+
+// The reserved names are never taken from the vault: they would let an export
+// overwrite the generation or hide variables from shells importing the list.
+func TestPublishIgnoresReservedExports(t *testing.T) {
+	m := &fakeManager{}
+	p, err := newService(sessionBus(t), fakeVault{}, m, DefaultTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Publish(map[string]string{"A": "1", GenerationVar: "7", ExportsVar: "X"}); err != nil {
+		t.Fatal(err)
+	}
+	env, _ := m.calls()
+	set := env[len(env)-1].set
+	if !slices.Contains(set, ExportsVar+"=A") {
+		t.Errorf("set %v, want %s=A", set, ExportsVar)
+	}
+	for _, kv := range set {
+		if kv == GenerationVar+"=7" || kv == ExportsVar+"=X" {
+			t.Errorf("set %v carries the vault's reserved %q", set, kv)
 		}
 	}
 }

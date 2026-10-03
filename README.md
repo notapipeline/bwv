@@ -262,7 +262,9 @@ variables.
 GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
 ```
 
-`BWV_GENERATION` is published alongside them. Whenever a sync changes a
+`BWV_GENERATION` and `BWV_EXPORTS` (the exported variable names, comma
+separated) are published alongside them; neither name can be exported from the
+vault. Whenever a sync changes a
 published value, bwv publishes again, bumps its `Generation` property, emits
 `SecretsRotated` and try-restarts `--secrets-target` (default
 `bwv-secrets.target`), so units declaring `PartOf=bwv-secrets.target` restart
@@ -275,6 +277,10 @@ $ dbus-send --session --print-reply --dest=io.github.notapipeline.Bwv \
     /io/github/notapipeline/Bwv org.freedesktop.DBus.Properties.Get \
     string:io.github.notapipeline.Bwv string:Generation
 ```
+
+When they differ, `$BWV_EXPORTS` from the user manager names exactly the
+variables to import from it, so a new export reaches shells without listing
+it anywhere but the vault.
 
 ### systemd
 
