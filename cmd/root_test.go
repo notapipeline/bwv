@@ -24,10 +24,10 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/notapipeline/bwv/pkg/bwv"
-	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/session"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/cache"
+	"github.com/notapipeline/bwv/v2/pkg/session"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 func setupSuite(t *testing.T) func(t *testing.T) {

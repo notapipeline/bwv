@@ -305,10 +305,10 @@ $ busctl --user call io.github.notapipeline.Bwv /io/github/notapipeline/Bwv \
 
 ## Using bwv from another application
 
-`github.com/notapipeline/bwv/pkg/bwv` is a client for bwv on the session bus.
+`github.com/notapipeline/bwv/v2/pkg/bwv` is a client for bwv on the session bus.
 
 ```go
-import "github.com/notapipeline/bwv/pkg/bwv"
+import "github.com/notapipeline/bwv/v2/pkg/bwv"
 
 c, err := bwv.NewClient(bwv.Options{})
 if err != nil {

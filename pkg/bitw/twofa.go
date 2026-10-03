@@ -7,9 +7,9 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/notapipeline/bwv/pkg/tools"
-	"github.com/notapipeline/bwv/pkg/transport"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/tools"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 func twoFactorPrompt(resp *transport.TwoFactorRequiredError) (types.TwoFactorProvider, string, error) {

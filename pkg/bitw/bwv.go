@@ -29,11 +29,11 @@ import (
 	"github.com/awnumar/memguard"
 	"github.com/coreos/go-systemd/v22/daemon"
 	"github.com/google/uuid"
-	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/crypto"
-	"github.com/notapipeline/bwv/pkg/tools"
-	"github.com/notapipeline/bwv/pkg/transport"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/cache"
+	"github.com/notapipeline/bwv/v2/pkg/crypto"
+	"github.com/notapipeline/bwv/v2/pkg/tools"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // Location identifies the servers to use for API calls

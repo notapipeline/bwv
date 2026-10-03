@@ -19,8 +19,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/cache"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // newTestBwv returns a Bwv whose secret cache is unlocked with the same test

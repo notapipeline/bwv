@@ -32,7 +32,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 const (

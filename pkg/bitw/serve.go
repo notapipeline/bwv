@@ -20,7 +20,7 @@ import (
 	"strconv"
 
 	"github.com/coreos/go-systemd/v22/daemon"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // Daemon serves secrets from a local in-memory cache

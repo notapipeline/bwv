@@ -31,7 +31,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/notapipeline/bwv/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/bitw"
 
 	// golangs openpgp is deprecated and frozen
 	// as a result of this, we need a supported

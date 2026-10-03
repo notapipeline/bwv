@@ -19,7 +19,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/notapipeline/bwv/cmd"
+	"github.com/notapipeline/bwv/v2/cmd"
 )
 
 func init() {

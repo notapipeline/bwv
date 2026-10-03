@@ -21,7 +21,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/notapipeline/bwv/pkg/unix"
+	"github.com/notapipeline/bwv/v2/pkg/unix"
 	"github.com/spf13/cobra"
 )
 

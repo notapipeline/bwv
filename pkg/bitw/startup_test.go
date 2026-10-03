@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/notapipeline/bwv/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
 )
 
 func TestCredentialMode(t *testing.T) {

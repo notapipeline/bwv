@@ -24,8 +24,8 @@ import (
 
 	"github.com/awnumar/memguard"
 
-	"github.com/notapipeline/bwv/pkg/crypto"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/crypto"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 	"golang.org/x/crypto/pbkdf2"
 )
 

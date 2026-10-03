@@ -22,9 +22,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/notapipeline/bwv/pkg/transport"
-	"github.com/notapipeline/bwv/pkg/types"
-	"github.com/notapipeline/bwv/testdata"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/types"
+	"github.com/notapipeline/bwv/v2/testdata"
 )
 
 // newSyncedServer returns a server whose vault is unlocked and synced from

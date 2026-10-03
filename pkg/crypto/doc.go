@@ -18,7 +18,7 @@ cryptographically seal the key in memory.
 
 	import (
 		"github.com/awnumar/memguard"
-		"github.com/notapipeline/bwv/pkg/crypto"
+		"github.com/notapipeline/bwv/v2/pkg/crypto"
 	)
 
 	var keyEnclave *memguard.Enclave

@@ -23,10 +23,10 @@ import (
 
 	"github.com/awnumar/memguard"
 	"github.com/godbus/dbus/v5"
-	"github.com/notapipeline/bwv/pkg/bitw"
-	"github.com/notapipeline/bwv/pkg/session"
-	"github.com/notapipeline/bwv/pkg/types"
-	"github.com/notapipeline/bwv/pkg/unix"
+	"github.com/notapipeline/bwv/v2/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/session"
+	"github.com/notapipeline/bwv/v2/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/unix"
 	"github.com/spf13/cobra"
 )
 

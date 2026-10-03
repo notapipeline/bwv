@@ -18,7 +18,7 @@ package cache
 import (
 	"testing"
 
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 var pbkdf types.KDFInfo = types.KDFInfo{

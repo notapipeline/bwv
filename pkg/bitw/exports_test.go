@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/notapipeline/bwv/pkg/transport"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // noNetwork fails the test on any request: building the export map must never

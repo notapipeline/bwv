@@ -25,8 +25,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/notapipeline/bwv/pkg/bwv"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 	"github.com/spf13/cobra"
 )
 

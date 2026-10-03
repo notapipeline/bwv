@@ -18,7 +18,7 @@ package bitw
 import (
 	"testing"
 
-	"github.com/notapipeline/bwv/pkg/cache"
+	"github.com/notapipeline/bwv/v2/pkg/cache"
 )
 
 func setupSuite(t *testing.T) func(t *testing.T) {

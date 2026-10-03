@@ -23,9 +23,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/transport"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/cache"
+	"github.com/notapipeline/bwv/v2/pkg/transport"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 type preLoginRequest struct {

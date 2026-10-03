@@ -37,9 +37,9 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/notapipeline/bwv/pkg/bitw"
-	"github.com/notapipeline/bwv/pkg/session"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/session"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // ErrNoSelection is returned when none of the requested names exist on the

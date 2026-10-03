@@ -1,4 +1,4 @@
-module github.com/notapipeline/bwv
+module github.com/notapipeline/bwv/v2
 
 go 1.21
 

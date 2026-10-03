@@ -20,7 +20,7 @@ import (
 	"hash"
 	"io"
 
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 type CryptoMock struct {

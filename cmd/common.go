@@ -29,8 +29,8 @@ import (
 
 	"github.com/hokaccha/go-prettyjson"
 	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/notapipeline/bwv/pkg/bwv"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // fatal is a wrapper around log.Fatalf that will print a stack trace if

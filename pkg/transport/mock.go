@@ -23,7 +23,7 @@ import (
 	"reflect"
 
 	backoff "github.com/cenkalti/backoff/v4"
-	"github.com/notapipeline/bwv/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 type MockHttpResponse struct {
