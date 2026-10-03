@@ -16,11 +16,17 @@
 package bitw
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/notapipeline/bwv/pkg/config"
 )
 
 func notifySocket(t *testing.T) *net.UnixConn {
@@ -72,5 +78,57 @@ func TestReadyReportsNotifyFailure(t *testing.T) {
 	t.Setenv("NOTIFY_SOCKET", filepath.Join(t.TempDir(), "absent"))
 	if err := (&HttpServer{}).ready(); err == nil {
 		t.Fatal("ready() = nil, want the sd_notify error")
+	}
+}
+
+func TestWaitForCredentialsPollsUntilTheStoreUnlocks(t *testing.T) {
+	conn := notifySocket(t)
+
+	origSecrets, origPoll := config.GetSecrets, credentialPoll
+	t.Cleanup(func() { config.GetSecrets, credentialPoll = origSecrets, origPoll })
+	credentialPoll = time.Millisecond
+
+	polls := 0
+	config.GetSecrets = func(bool) map[string][]byte {
+		if polls++; polls < 3 {
+			return map[string][]byte{"BW_CLIENTID": {}, "BW_CLIENTSECRET": {}}
+		}
+		return map[string][]byte{"BW_CLIENTID": []byte("id"), "BW_CLIENTSECRET": []byte("secret")}
+	}
+
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	secrets, err := waitForCredentials()
+	if err != nil {
+		t.Fatalf("waitForCredentials() = %v", err)
+	}
+	if polls != 3 || string(secrets["BW_CLIENTID"]) != "id" {
+		t.Fatalf("returned after %d polls with BW_CLIENTID=%q, want 3 polls and the unlocked credentials", polls, secrets["BW_CLIENTID"])
+	}
+	if n := strings.Count(logs.String(), "waiting"); n != 1 {
+		t.Errorf("logged the wait %d times, want once:\n%s", n, logs.String())
+	}
+	for _, want := range []string{"STATUS=Waiting for the credential store", "STATUS=Unlocking the vault"} {
+		if msg, _ := readNotify(t, conn); msg != want {
+			t.Errorf("notified %q, want %q", msg, want)
+		}
+	}
+}
+
+func TestWaitForCredentialsReturnsAtOnceWhenReady(t *testing.T) {
+	conn := notifySocket(t)
+	orig := config.GetSecrets
+	t.Cleanup(func() { config.GetSecrets = orig })
+	config.GetSecrets = func(bool) map[string][]byte {
+		return map[string][]byte{"BW_PASSWORD": []byte("pw"), "BW_EMAIL": []byte("me@example.com")}
+	}
+
+	if _, err := waitForCredentials(); err != nil {
+		t.Fatal(err)
+	}
+	if msg, ok := readNotify(t, conn); ok {
+		t.Errorf("notified %q for a store that was already unlocked", msg)
 	}
 }

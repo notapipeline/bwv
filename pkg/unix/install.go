@@ -36,6 +36,8 @@ After=network-online.target
 
 [Service]
 Type=notify
+# Startup waits, however long, for the credential store to unlock.
+TimeoutStartSec=infinity
 Environment="NO_DATELOG=true"
 ExecStart=/usr/bin/bwv serve
 ExecReload=/bin/kill -SIGINT "$MAINPID"

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/awnumar/memguard"
+	"github.com/coreos/go-systemd/v22/daemon"
 	"github.com/google/uuid"
 	"github.com/notapipeline/bwv/pkg/cache"
 	"github.com/notapipeline/bwv/pkg/config"
@@ -241,31 +242,66 @@ func (b *Bwv) salt() string {
 
 // credentialMode inspects the secrets pulled from the store and reports which
 // login path to use. ready is false when the store has not yet yielded a usable
-// credential set - typically because kwallet/libsecret is still locked at boot.
-// In that case the caller must exit and let systemd restart it rather than
-// hitting Bitwarden with blank credentials (which only earns a 4xx).
+// credential set - typically because kwallet/libsecret is still locked at boot -
+// and Bitwarden must not be called with blank credentials (which only earns a
+// 4xx).
 func credentialMode(secrets map[string][]byte) (useApiKeys, ready bool) {
 	hasApiKeys := len(secrets["BW_CLIENTID"]) > 0 && len(secrets["BW_CLIENTSECRET"]) > 0
 	hasUserAuth := len(secrets["BW_PASSWORD"]) > 0 && len(secrets["BW_EMAIL"]) > 0
 	return hasApiKeys, hasApiKeys || hasUserAuth
 }
 
-// Setup the Bitwarden client. It returns an error rather than exiting so the
-// caller decides how to react - the server treats any Setup failure as fatal
-// (systemd restarts it), but this keeps the login path testable.
+// credentialPoll is how often a credential store that is not ready is read
+// again.
+var credentialPoll = 2 * time.Second
+
+// waitForCredentials blocks until the credential store yields a usable
+// credential set. Waiting keeps the systemd start job running: exiting would
+// fail it, and every unit requiring bwv with it, however soon a restart
+// succeeded.
+func waitForCredentials() (map[string][]byte, error) {
+	for waiting := false; ; waiting = true {
+		secrets := config.GetSecrets(false)
+		if _, ready := credentialMode(secrets); ready {
+			if waiting {
+				return secrets, notifyStatus("Unlocking the vault")
+			}
+			return secrets, nil
+		}
+
+		if !waiting {
+			log.Println("Credential store not ready, waiting for it to unlock")
+			if err := notifyStatus("Waiting for the credential store"); err != nil {
+				return nil, err
+			}
+		}
+		time.Sleep(credentialPoll)
+	}
+}
+
+// notifyStatus reports status to systemd; a no-op outside it.
+func notifyStatus(status string) error {
+	if _, err := daemon.SdNotify(false, "STATUS="+status); err != nil {
+		return fmt.Errorf("could not notify systemd of status: %w", err)
+	}
+	return nil
+}
+
+// Setup the Bitwarden client, first waiting for the credential store to unlock.
+// It returns an error rather than exiting so the caller decides how to react -
+// the server treats any Setup failure as fatal (systemd restarts it), but this
+// keeps the login path testable.
 func (b *Bwv) Setup() (*Bwv, error) {
 	var (
 		err     error
-		secrets = config.GetSecrets(false)
+		secrets map[string][]byte
 		hashed  string
 	)
 
-	useApiKeys, ready := credentialMode(secrets)
-	if !ready {
-		// Exit fast with no network traffic; systemd will restart us and we
-		// pick the credentials up as soon as the store unlocks.
-		return nil, fmt.Errorf("credential store not ready: no Bitwarden credentials available yet")
+	if secrets, err = waitForCredentials(); err != nil {
+		return nil, err
 	}
+	useApiKeys, _ := credentialMode(secrets)
 
 	if useApiKeys {
 		log.Println("Setting up Bitwarden client using API key login")
