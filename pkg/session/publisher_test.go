@@ -17,6 +17,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -107,8 +108,8 @@ func TestPublisher(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, restarts := m.calls()
-	if len(env) != 1 || len(env[0].unset) != 0 || !slices.Equal(env[0].set, []string{"A=1", "B=2"}) {
-		t.Fatalf("environment calls = %v, want one setting A and B", env)
+	if want := []string{"A=1", "B=2", genVar(start)}; len(env) != 1 || len(env[0].unset) != 0 || !slices.Equal(env[0].set, want) {
+		t.Fatalf("environment calls = %v, want one setting %v", env, want)
 	}
 	if len(restarts) != 0 || generation() != start {
 		t.Fatalf("startup publish rotated: restarts %v, generation %d -> %d", restarts, start, generation())
@@ -119,8 +120,8 @@ func TestPublisher(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, restarts = m.calls()
-	if got := env[len(env)-1]; !slices.Equal(got.unset, []string{"B"}) || !slices.Equal(got.set, []string{"A=9", "C=3"}) {
-		t.Errorf("rotation environment call = %v, want unset [B] set [A=9 C=3]", got)
+	if got, want := env[len(env)-1], []string{"A=9", genVar(start + 1), "C=3"}; !slices.Equal(got.unset, []string{"B"}) || !slices.Equal(got.set, want) {
+		t.Errorf("rotation environment call = %v, want unset [B] set %v", got, want)
 	}
 	if !slices.Equal(restarts, []string{DefaultTarget}) {
 		t.Errorf("restarts = %v, want [%s]", restarts, DefaultTarget)
@@ -145,7 +146,13 @@ func TestPublisher(t *testing.T) {
 	if got := generation(); got != start+2 {
 		t.Errorf("retried publish: Generation = %d, want %d", got, start+2)
 	}
+	env, _ = m.calls()
+	if got := env[len(env)-1].set; !slices.Contains(got, genVar(start+2)) {
+		t.Errorf("retried publish set %v, want %s", got, genVar(start+2))
+	}
 }
+
+func genVar(g uint64) string { return fmt.Sprintf("%s=%d", GenerationVar, g) }
 
 func waitRotated(t *testing.T, signals chan *dbus.Signal, want uint64) {
 	t.Helper()

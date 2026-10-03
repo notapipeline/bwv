@@ -22,6 +22,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"sort"
 	"sync"
@@ -36,6 +37,10 @@ const (
 	BusName    = "io.github.notapipeline.Bwv"
 	ObjectPath = dbus.ObjectPath("/io/github/notapipeline/Bwv")
 	Interface  = "io.github.notapipeline.Bwv"
+
+	// GenerationVar carries the Generation the published environment belongs
+	// to, so anything inheriting it can tell whether its tokens are current.
+	GenerationVar = "BWV_GENERATION"
 
 	// DefaultTarget is restarted on rotation; consumers join it with PartOf=.
 	DefaultTarget = "bwv-secrets.target"
@@ -128,10 +133,11 @@ func newPublisher(conn *dbus.Conn, m manager, target string) (*Publisher, error)
 	return &Publisher{conn: conn, manager: m, props: props, target: target}, nil
 }
 
-// Publish sets env in the user manager, unsetting variables no longer
-// exported. Every change after the first publish is a rotation: Generation is
-// bumped, SecretsRotated emitted and the target restarted. A failed publish
-// leaves the published state alone, so the next call retries it.
+// Publish sets env, plus GenerationVar, in the user manager, unsetting
+// variables no longer exported. Every change after the first publish is a
+// rotation: Generation is bumped, SecretsRotated emitted and the target
+// restarted. A failed publish leaves the published state alone, so the next
+// call retries it.
 func (p *Publisher) Publish(env map[string]string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -140,13 +146,24 @@ func (p *Publisher) Publish(env map[string]string) error {
 		return nil
 	}
 
-	var unset, set []string
+	startup := p.published == nil
+	generation := p.props.GetMust(Interface, "Generation").(uint64)
+	if !startup {
+		generation++
+	}
+
+	var unset []string
+	set := []string{fmt.Sprintf("%s=%d", GenerationVar, generation)}
 	for k := range p.published {
 		if _, ok := env[k]; !ok {
 			unset = append(unset, k)
 		}
 	}
 	for k, v := range env {
+		if k == GenerationVar {
+			log.Printf("[ERROR] %s is reserved; ignoring the vault's export of it", GenerationVar)
+			continue
+		}
 		set = append(set, k+"="+v)
 	}
 	sort.Strings(unset)
@@ -155,13 +172,11 @@ func (p *Publisher) Publish(env map[string]string) error {
 	if err := p.manager.UnsetAndSetEnvironment(unset, set); err != nil {
 		return fmt.Errorf("could not set the session environment: %w", err)
 	}
-	startup := p.published == nil
 	p.published = maps.Clone(env)
 	if startup {
 		return nil
 	}
 
-	generation := p.props.GetMust(Interface, "Generation").(uint64) + 1
 	p.props.SetMust(Interface, "Generation", generation)
 	return errors.Join(
 		p.conn.Emit(ObjectPath, Interface+".SecretsRotated", generation),
