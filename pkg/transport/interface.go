@@ -17,7 +17,6 @@ package transport
 
 import (
 	"context"
-	"crypto/tls"
 	"net/http"
 	"time"
 )
@@ -44,18 +43,3 @@ var c client = client{
 }
 
 var DefaultHttpClient HttpClient = &c
-
-// NewHttpClient returns an HttpClient with its own TLS settings and retry
-// budget, for callers that cannot use the shared one. A maxElapsed of zero
-// attempts each request exactly once: the shared client's 15 minute budget
-// suits the Bitwarden API, but it is far too long to make an embedding
-// application wait on a local daemon that is not listening.
-func NewHttpClient(tlsConfig *tls.Config, timeout, maxElapsed time.Duration) HttpClient {
-	return &client{
-		Client: &http.Client{
-			Timeout:   timeout,
-			Transport: &http.Transport{TLSClientConfig: tlsConfig},
-		},
-		maxElapsed: maxElapsed,
-	}
-}

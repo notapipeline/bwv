@@ -29,7 +29,7 @@ func TestShapeResponse(t *testing.T) {
 	c1 := DecryptedCipher{ID: id1, Username: "user1", Fields: map[string]string{"example": "v1"}}
 	c2 := DecryptedCipher{ID: id2, Username: "user2", Fields: map[string]string{"example": "v2"}}
 
-	s := &HttpServer{}
+	s := &Daemon{}
 
 	t.Run("nothing requested returns the ciphers slice", func(t *testing.T) {
 		got := s.shapeResponse([]DecryptedCipher{c1}, map[string][]string{})

@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math/rand"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -31,8 +30,8 @@ import (
 	"github.com/coreos/go-systemd/v22/daemon"
 	"github.com/google/uuid"
 	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/crypto"
+	"github.com/notapipeline/bwv/pkg/tools"
 	"github.com/notapipeline/bwv/pkg/transport"
 	"github.com/notapipeline/bwv/pkg/types"
 )
@@ -177,32 +176,6 @@ func (b *Bwv) Get(path string) ([]DecryptedCipher, bool) {
 	return decrypted, len(decrypted) > 0
 }
 
-// CreateToken generates a random string that can be used as a bearer token
-// for operations passed from clients connecting remotely. These tokens are not
-// used for clients running on the same host as the server as these are expected
-// to use either the Bitwarden API key or the user's master password.
-//
-// When running onm the same host as the server, the should be expected to
-// retrieve variables from either libsecret or kwallet, or from the environment.
-func (b *Bwv) CreateToken() string {
-	var letterRunes = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")
-	r := make([]rune, 32)
-	for i := range r {
-		r[i] = letterRunes[rand.Intn(len(letterRunes))]
-	}
-	return string(r)
-}
-
-// Decrypt the token sent as Bearer in the Authorization header
-func (b *Bwv) DecryptToken(token string) (string, error) {
-	var t = types.CipherString{}
-	if err := t.UnmarshalText([]byte(token)); err != nil {
-		return "", fmt.Errorf("could not unmarshal token: %v", err)
-	}
-
-	return b.Secrets.DecryptStr(t)
-}
-
 // Sync the local cache with the server
 func (b *Bwv) Sync() (err error) {
 	data := &types.DataFile{
@@ -251,6 +224,9 @@ func credentialMode(secrets map[string][]byte) (useApiKeys, ready bool) {
 	return hasApiKeys, hasApiKeys || hasUserAuth
 }
 
+// getSecrets reads the Bitwarden credentials; a var for tests.
+var getSecrets = tools.GetSecretsFromUserEnvOrStore
+
 // credentialPoll is how often a credential store that is not ready is read
 // again.
 var credentialPoll = 2 * time.Second
@@ -261,7 +237,7 @@ var credentialPoll = 2 * time.Second
 // succeeded.
 func waitForCredentials() (map[string][]byte, error) {
 	for waiting := false; ; waiting = true {
-		secrets := config.GetSecrets(false)
+		secrets := getSecrets(false)
 		if _, ready := credentialMode(secrets); ready {
 			if waiting {
 				return secrets, notifyStatus("Unlocking the vault")
@@ -446,7 +422,7 @@ func (b *Bwv) reauthAndSync(done chan bool, firstRun bool) bool {
 func (b *Bwv) reauth() (*types.LoginResponse, error) {
 	if b.Secrets.Data.Session.IsZero() {
 		log.Println("Refreshing API token...")
-		lr, err := b.ApiLogin(config.GetSecrets(false))
+		lr, err := b.ApiLogin(getSecrets(false))
 		if err != nil {
 			return nil, fmt.Errorf("could not refresh API token: %w", err)
 		}

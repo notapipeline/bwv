@@ -197,7 +197,7 @@ func (c *Client) call(ctx context.Context, body *string, path string, q Query) e
 		case !errors.As(err, &dbusErr):
 			return fmt.Errorf("bwv: %w", err)
 		case dbusErr.Name == session.ErrNotFound:
-			return fmt.Errorf("bwv: %s: %w", dbusErr.Error(), ErrNotFound)
+			return fmt.Errorf("bwv: %q %w", path, ErrNotFound)
 		case !absent(dbusErr) || time.Now().After(deadline):
 			return fmt.Errorf("bwv: %w", err)
 		}

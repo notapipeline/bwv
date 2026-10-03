@@ -40,7 +40,8 @@ Type=notify
 TimeoutStartSec=infinity
 Environment="NO_DATELOG=true"
 ExecStart=/usr/bin/bwv serve
-ExecReload=/bin/kill -SIGINT "$MAINPID"
+# SIGHUP re-runs --autoload.
+ExecReload=/bin/kill -HUP "$MAINPID"
 Restart=always
 RestartSec=2
 

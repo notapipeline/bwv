@@ -1,6 +1,7 @@
-# `bwv` Bitwarden HTTP api
+# `bwv` Bitwarden vault daemon
 
-`bwv` is a small helper application for serving Bitwarden secrets over HTTP(S).
+`bwv` is a small helper application that keeps your Bitwarden vault unlocked in
+memory and serves its secrets to your own session over D-Bus.
 
 > Note.
 > Much of the bitwarden API and cryptography functionality is drawn from the
@@ -33,9 +34,9 @@ are kept in memory for the minimal amount of time, certain functionality
 provided as part of this application offers the opportinity for secrets to be
 leaked and should thus be used with caution.
 
-This is no different than any other API or wallet service and the authentication
-for the API can (and should) be tied to a wallet service ensuring access to the
-server is not available for users outside of your own current session.
+This is no different than any other wallet service: `bwv` serves on your
+session bus, so only processes running as you can reach it, and its own
+credentials should come from a wallet service tied to your session.
 
 ---
 
@@ -84,10 +85,6 @@ full suite by hand at any time with `pre-commit run --all-files`.
 
 ## Commands:
 
-> Note:
-> The commands listed here, including credential access, are only available to localhost.
-> If you need to access credentials over the network, see the API documention below.
-
 - `serve` Run bwv server in foreground.
 - `service`
   - `install` Install the userspace systemd service
@@ -95,10 +92,6 @@ full suite by hand at any time with `pre-commit run --all-files`.
   - `stop` stop the userspace systemd service
   - `status` Get the status of the service (usually one of "running" or "dead")
   - `remove` Stop the userspace systemd service and remove it entirely.
-- `key`
-  - `genkey <ip address|cidr range>` Create a 32 character random string to use
-     as an API key, bound to the provided address or cidr range
-  - `revoke <key>` Revokes the given key. Future iterations will allow for an ip or range to be provided if the key is lost.
 - `path/to/secret[?[field|property]=value` Get the secret at a given path,
   optionally followed by specific properties to read
 
@@ -110,9 +103,7 @@ Run the server
 $ bwv serve
 2022/04/03 07:20:33 Login complete
 2022/04/03 07:20:36 Master password configured
-2022/04/03 07:20:36 Loading config file /home/mproffitt/.config/bwv/server.yaml
 2022/04/03 07:20:36 Sync complete
-2022/04/03 07:20:36 Listening for secure connections on :6277 (whitelist [127.0.0.0/24])
 ```
 
 Retrieve a credential
@@ -149,8 +140,8 @@ A future version may include more advanced search patterns.
 ### Filtering
 
 When only a single credential is being returned, this can be filtered to only
-return certain properties and/or fields by adding http query options onto the
-end of the path.
+return certain properties and/or fields by adding query options onto the end of
+the path.
 
 > Note:
 > Do not use filters with wildcards as this may give unexpected results.
@@ -258,108 +249,63 @@ with a wildcard:
 $ bwv 'choclab/*' --secure-notes
 ```
 
-### Whitelisting
+### Session environment
 
-> Localhost and the machine network is always whitelisted. This is done by
-> reading the machine interfaces.
-
-To whitelist other IPs or ranges, you need to generate tokens for them. This is
-done by using the `key gen` command.
-
-```
-$ bwv key gen 192.168.1.8/30
-```
-
-HTTP only exists for running on a local network, behind a firewall where it
-cannot and should never be accessed from the outside world. It is serving your
-passwords and these should never be transmitted in plaintext, even when you
-trust the requesting device.
-
-I do not recommend using the HTTP only version, even for local connections.
-Setting up a local CA and certificates is simple and cheap, and if you need to
-serve externally, letsencrypt is your friend.
-
-### API tokens
-
-When connecting to the `bwv` server from any address other than `localhost`, an
-API token is required.
-
-Localhost uses either your `BW_CLIENTSECRET` or `BW_PASSWORD` to achieve this
-with the preference being `BW_CLIENTSECRET`.
-
-An api token is a random 32 character string which is stored encrypted in the
-server configuration. The encryption uses a `pbkdf2` key derived from your
-master password. You are given the plaintext string which should be submitted as
-a `Bearer` token when accessing the api. See below.
-
-To generate an API token, use the genkey command.
+`bwv serve --publish-env` publishes vault values into the systemd user
+manager's environment, so every user unit, and any shell importing it, starts
+with them without asking the vault. Map them with a field `export` on the item:
+a comma separated list of `VARIABLE:source` pairs, where a source is a property
+(`password`, `username`, ...) or a custom field. One source may feed several
+variables.
 
 ```
-$ bwv genkey 192.168.1.5
-2022/04/03 07:55:26 Login complete
-2022/04/03 07:55:29 Master password configured
-2022/04/03 07:55:29 Loading config file /home/mproffitt/.config/bwv/server.yaml
-
-========================================
-token = TQ5d0IEyOEPAtgZmV76oOc0WqpU5VdDO
-========================================
+GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
 ```
 
-Tokens can be revoked either by specifying the token, or the address the token
-is associated with however if the address is part of a range, the token must be
-used.
+`BWV_GENERATION` is published alongside them. Whenever a sync changes a
+published value, bwv publishes again, bumps its `Generation` property, emits
+`SecretsRotated` and try-restarts `--secrets-target` (default
+`bwv-secrets.target`), so units declaring `PartOf=bwv-secrets.target` restart
+with the new values. A process that inherited the environment can compare its
+`$BWV_GENERATION` with the live property to tell whether its tokens are
+current:
 
 ```
-$ bwv revoke 192.168.1.5
-2022/04/03 07:58:21 Login complete
-2022/04/03 07:58:23 Master password configured
-2022/04/03 07:58:23 Loading config file /home/mproffitt/.config/bwv/server.yaml
+$ dbus-send --session --print-reply --dest=io.github.notapipeline.Bwv \
+    /io/github/notapipeline/Bwv org.freedesktop.DBus.Properties.Get \
+    string:io.github.notapipeline.Bwv string:Generation
 ```
 
-### Advanced configuration
-For more advanced configuration, create or edit the file at
-`${HOME}/.config/bwv/server.yaml` in which the following properties are allowed:
+### systemd
 
-- `whitelist` A list of IP addresses allowed to access the service
-- `cert` An SSL certificate to secure your credentials in transit
-- `key` The SSL certificates key
-- `port` The port to listen on. This must be above 1024 if running in userspace.
-  If port is 0, defaults to 6277
-- `apikeys` You generally do not want to touch this map. Use `./bwv genkey`
-  and `./bwv revoke` to manage this.
+`bwv service install` installs a `Type=notify` user unit. bwv reports itself
+ready only once the vault is unlocked and synced, the environment published
+and its bus name claimed, so `After=bwv.service` means it can answer. While the
+credential store is still locked at login it waits, with `TimeoutStartSec=infinity`,
+rather than failing the start. `systemctl --user reload bwv` re-runs
+`--autoload`.
 
-## API
-The API for this application is simple.
+## D-Bus interface
 
-- `genkey` [INTERNAL]
-- `revokekey` [INTERNAL]
-- `/reload` [INTERNAL] Tells the server to reload its config. Normally you do
-  not need to access this endpoint.
-- `/path/to/credential` get the full contents at `path/to/credential`.
-- `/path/?property=username[,password]` A top level attribute from the
-  credential such as username or password. For identity items this is any of
-  the identity attributes (`firstname`, `postalcode`, ...).
-- `/path/?field=my-custom-field[,another-field]` Fields are custom attributes
-  set on the credential.
+bwv claims `io.github.notapipeline.Bwv` on the session bus and serves
+`/io/github/notapipeline/Bwv` with the interface `io.github.notapipeline.Bwv`:
 
-All API calls must be made with an API token passed along with the request as a
-Bearer token.
+- `Get(s path, as properties, as fields, as attachments, b securenotes) -> s`
+  returns the item(s) at `path` as JSON, `{"message": ...}`, shaped exactly as
+  the `bwv` command prints them. Nothing found is the
+  `io.github.notapipeline.Bwv.Error.NotFound` error.
+- `Generation` (`t`, read only) changes whenever the published environment
+  rotates.
+- `SecretsRotated(t generation)` is emitted on each rotation.
 
 ```
-$ curl -s -H "Authorization: Bearer TQ5d0IEyOEPAtgZmV76oOc0WqpU5VdDO" \
-    https://example.com:6277/example/test
+$ busctl --user call io.github.notapipeline.Bwv /io/github/notapipeline/Bwv \
+    io.github.notapipeline.Bwv Get sasasasb example/test 1 username 0 0 false
 ```
-
-Failure to provide a token, using anything other than `Bearer`, or using a token
-not assigned to the address or range you are accessing the API from, will result
-in a `403 Permission Denied` response.
 
 ## Using bwv from another application
 
-`github.com/notapipeline/bwv/pkg/bwv` is a client for a running bwv server. It
-owns the handshake - reading the server's KDF parameters and encrypting the API
-token with a key derived from your master password - so an embedding
-application only has to ask for a path.
+`github.com/notapipeline/bwv/pkg/bwv` is a client for bwv on the session bus.
 
 ```go
 import "github.com/notapipeline/bwv/pkg/bwv"
@@ -368,6 +314,7 @@ c, err := bwv.NewClient(bwv.Options{})
 if err != nil {
     return err
 }
+defer c.Close()
 
 // whole items, decrypted
 items, err := c.Get(ctx, "choclab/customers/acmecorp")
@@ -379,14 +326,14 @@ fields, err := c.GetFields(ctx, "example/test", "unseal-1", "unseal-2")
 files, err := c.GetAttachments(ctx, "example/test", "id_rsa")
 ```
 
-The zero `Options` talks to a server on `localhost:6277`, taking anything else
-it needs from `~/.config/bwv/client.yaml` and the credential store. Credentials
-are resolved on the first request, so constructing a client never blocks on the
-daemon being up. Set `Retry` if you want it to ride out a server that is still
-starting; by default a request is attempted once.
+The zero `Options` opens a private session bus connection; pass `Conn` to use
+one of your own, and `Destination` to point the client at a test double.
+Constructing a client never needs bwv to be up. Set `Retry` if you want it to
+ride out a server that is still starting; by default a request is attempted
+once.
 
 `GetProperties`, `GetFields` and `GetAttachments` return `ErrNoSelection` rather
 than the whole item when none of the requested names exist on it, and
 `ErrMultipleItems` when the path matched more than one item - use `Get` for
-wildcards. `Raw` is available for the server's own response shapes, which is
+wildcards - and `ErrNotFound` when nothing matched. `Raw` is available for the server's own response shapes, which is
 what the `bwv` command itself renders.

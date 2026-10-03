@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"log"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -27,26 +26,13 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/pkg/bwv"
 	"github.com/notapipeline/bwv/pkg/cache"
-	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 )
 
 func setupSuite(t *testing.T) func(t *testing.T) {
-	t.Log("Setting up config suite")
-	tempDir := t.TempDir()
+	t.Log("Setting up root suite")
 	vaultItem = types.VaultItem{}
-	ocp := config.ConfigPath
-	config.ConfigPath = func(m config.ConfigMode) string {
-		return filepath.Join(tempDir, "client.yaml")
-	}
-	err := os.WriteFile(config.ConfigPath(config.ConfigModeServer), []byte(`
-token: ocjJueD4tiXXdCNIDVhhiOyS9XOHxDXg
-`), 0644)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	// Route the commands' client to a stand-in bwv on the session bus.
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -69,7 +55,6 @@ token: ocjJueD4tiXXdCNIDVhhiOyS9XOHxDXg
 			t.Error(err)
 		}
 		newBwvClient = onc
-		config.ConfigPath = ocp
 		cache.Reset()
 	}
 }
@@ -85,12 +70,12 @@ func TestRootCmdRewriteArguments(t *testing.T) {
 	rootCmd.SetOutput(buf)
 
 	// Execute the root command
-	os.Args = []string{"bwv", "--config", "config", "--server", "localhost",
+	os.Args = []string{"bwv", "--server", "localhost",
 		"--port", "6278", "-t", "token", "hello/world", "-f", "field1,field2",
 		"-p", "param1", "-p", "param2", "--skip-verify",
 	}
 	Execute()
-	if !reflect.DeepEqual(os.Args, []string{"bwv", "--config", "config",
+	if !reflect.DeepEqual(os.Args, []string{"bwv",
 		"--server", "localhost", "--port", "6278", "-t", "token",
 		"-P", "hello/world", "-f", "field1,field2", "-p", "param1",
 		"-p", "param2", "--skip-verify",

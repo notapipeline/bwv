@@ -21,56 +21,25 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/awnumar/memguard"
 	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/pkg/bitw"
-	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/session"
 	"github.com/notapipeline/bwv/pkg/types"
 	"github.com/notapipeline/bwv/pkg/unix"
 	"github.com/spf13/cobra"
 )
 
-var (
-	serve types.ServeCmd = types.ServeCmd{}
-	cnf   *config.Config
-)
+var serve types.ServeCmd = types.ServeCmd{}
 
 // serveCmd represents the serve command
 var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Runs a local server hosting secrets from Bitwarden",
 	Long: `The serve command connects to Bitwarden and retrieves the encrypted
-	secret store. It then starts a local server that can be used to retrieve
-	secrets from the store and send them back in cleartext.
-
-	The server can be configured to only respond to requests from a whitelist
-	of IP addresses. The whitelist can be specified as a comma-separated list
-	of IP addresses or CIDR blocks using the --whitelist flag. If no whitelist
-	is specified, the server will respond to all requests.
-
-	The server can be configured to require an API key for each request. The
-	key is specified as a comma-separated list of hostnames and keys using the
-	--api-keys flag. If no API keys are specified, the server will respond to
-	all requests.
-
-	The server can be configured to use TLS. The certificate and key are
-	specified using the --cert and --key flags. If no certificate or key is
-	specified, the server will use HTTP instead of HTTPS.
-
-	The server can be configured to listen on a specific port using the --port
-	flag. If no port is specified, the server will listen on port 6277.
-
-	The server can be configured to use a specific Bitwarden organization using
-	the --org flag. If no organization is specified, the server will use the
-	default organization.
-
-	The server can be configured to use a specific Bitwarden collection using
-	the --collection flag. If no collection is specified, the server will use
-	the default collection.
-
-	If no flags are specified, the server will look for a configuration file
-	at ~/.config/bwv/server.yaml. If no file exists at this location, it will
-	be created with default values or using values from the environment.
+	secret store. It then serves the store to your own processes on the
+	session bus as io.github.notapipeline.Bwv, the bus name it claims only
+	once the vault is unlocked. The bwv client reads secrets from it.
 
 	If --autoload is specified, the server will automatically load all items
 	marked with a field "autoload". This is useful for loading secrets into
@@ -133,13 +102,10 @@ var serveCmd = &cobra.Command{
 	`,
 
 	Run: func(cmd *cobra.Command, args []string) {
-		cnf = config.New()
-		serve.Merge(&clientCmd)
 		var (
 			autoload   chan bool
-			done       = make(chan bool)
 			signals    = make(chan os.Signal, 1)
-			server     = bitw.NewHttpServer(cnf)
+			server     = bitw.NewDaemon()
 			autoloader *unix.Autoloader
 		)
 
@@ -180,7 +146,7 @@ var serveCmd = &cobra.Command{
 			return session.Claim(conn)
 		}
 
-		signal.Notify(signals, syscall.SIGHUP)
+		signal.Notify(signals, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
 		go func() {
 			for {
 				s := <-signals
@@ -192,43 +158,33 @@ var serveCmd = &cobra.Command{
 					}
 					log.Println("received SIGHUP, reloading environment files")
 					autoload <- true
-				case syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT:
-					done <- true
+				case syscall.SIGINT, syscall.SIGTERM:
+					// Exit from here, as startup may still be waiting on the
+					// credential store; SafeExit wipes the vault from memory.
+					log.Printf("received %s, shutting down", s)
+					memguard.SafeExit(0)
 				}
 			}
 		}()
 
 		go func() {
-			for {
-				select {
-				case <-autoload:
-					if serve.Autoload {
-						if err := autoloader.AutoLoad(server.Bwv); err != nil {
-							log.Printf("failed to autoload: %q", err)
-						}
-					}
-				case <-done:
-					return
+			for range autoload {
+				if err := autoloader.AutoLoad(server.Bwv); err != nil {
+					log.Printf("failed to autoload: %q", err)
 				}
 			}
 		}()
 
-		if err := server.ListenAndServe(&serve, &autoload); err != nil {
+		if err := server.Serve(&autoload); err != nil {
 			fatal("failed to start server %q", err)
 		}
+		select {}
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(serveCmd)
 
-	serveCmd.Flags().StringToStringVarP(&serve.ApiKeys, "api-keys", "k", map[string]string{}, "Comma-separated list of `hostname=token` to require")
-
-	serveCmd.Flags().StringVarP(&serve.Cert, "cert", "C", "", "Path to TLS certificate")
-	serveCmd.Flags().StringVarP(&serve.Key, "key", "K", "", "Path to TLS key")
-
-	serveCmd.Flags().StringVarP(&serve.Org, "org", "o", "", "Bitwarden organization to use")
-	serveCmd.Flags().StringVarP(&serve.Collection, "collection", "c", "", "Bitwarden collection to use")
 	serveCmd.Flags().BoolVarP(&serve.Autoload, "autoload", "A", false, "Autoload elements from the vault")
 	serveCmd.Flags().BoolVar(&serve.PublishEnv, "publish-env", false, "Publish exported vault values into the systemd user manager environment")
 	serveCmd.Flags().StringVar(&serve.SecretsTarget, "secrets-target", session.DefaultTarget, "Unit to try-restart when published values rotate")

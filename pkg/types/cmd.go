@@ -16,50 +16,15 @@
 package types
 
 type ServeCmd struct {
-	Cert       string            `yaml:"cert" env:"BW_CERT"`
-	Key        string            `yaml:"key" env:"BW_KEY"`
-	Server     string            `yaml:"server" env:"BW_SERVER"`
-	Port       int               `yaml:"port" env:"BW_PORT"`
-	ApiKeys    map[string]string `yaml:"apikeys" env:"BW_APIKEYS" envSeparator:","`
-	Org        string            `yaml:"org" env:"BW_ORG"`
-	Collection string            `yaml:"collection" env:"BW_COLLECTION"`
-	SkipVerify bool              `yaml:"skipverify" env:"BW_SKIPVERIFY"`
-	Debug      bool              `yaml:"debug" env:"BW_DEBUG"`
-	Quiet      bool              `yaml:"quiet" env:"BW_QUIET"`
-	Autoload   bool              `yaml:"autoload" env:"BW_AUTOLOAD"`
-
-	PublishEnv    bool   `yaml:"publishenv" env:"BW_PUBLISHENV"`
-	SecretsTarget string `yaml:"secretstarget" env:"BW_SECRETSTARGET"`
-}
-
-func (s *ServeCmd) Merge(c *ClientCmd) {
-	if s.Server == "" {
-		s.Server = c.Server
-	}
-	if s.Port == 0 {
-		s.Port = c.Port
-	}
-	if !s.SkipVerify {
-		s.SkipVerify = c.SkipVerify
-	}
-
-	if !s.Debug {
-		s.Debug = c.Debug
-	}
-
-	if !s.Quiet {
-		s.Quiet = c.Quiet
-	}
+	Autoload      bool
+	PublishEnv    bool
+	SecretsTarget string
 }
 
 type ClientCmd struct {
-	Server     string `yaml:"server" env:"BW_SERVER"`
-	Port       int    `yaml:"port" env:"BW_PORT"`
-	SkipVerify bool   `yaml:"skipverify" env:"BW_SKIPVERIFY"`
-	Debug      bool   `yaml:"debug" env:"BW_DEBUG"`
-	Quiet      bool   `yaml:"quiet" env:"BW_QUIET"`
-	Token      string `yaml:"token" env:"BW_TOKEN"`
-	Output     string `yaml:"output" env:"BW_OUTPUT"`
+	Debug  bool
+	Quiet  bool
+	Output string
 }
 
 type VaultItem struct {

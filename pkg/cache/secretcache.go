@@ -115,19 +115,6 @@ func (c *SecretCache) key() (b []byte, err error) {
 	return
 }
 
-// MasterPassword returns the master password used to unlock the secret cache.
-func MasterPasswordKeyMac() ([]byte, []byte, error) {
-	if secretCache == nil {
-		return nil, nil, nil
-	}
-	mpw, err := MasterPassword()
-	defer memguard.ScrambleBytes(mpw)
-	if err != nil {
-		return nil, nil, err
-	}
-	return crypto.StretchKey(mpw)
-}
-
 // Unlock the secret cache with the given key cipher.
 //
 // This method expects the User key as an encrypted CipherString as it is

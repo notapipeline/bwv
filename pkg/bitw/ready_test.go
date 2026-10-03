@@ -25,8 +25,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/notapipeline/bwv/pkg/config"
 )
 
 func notifySocket(t *testing.T) *net.UnixConn {
@@ -57,7 +55,7 @@ func readNotify(t *testing.T, conn *net.UnixConn) (string, bool) {
 func TestReadyWaitsForHook(t *testing.T) {
 	conn := notifySocket(t)
 
-	s := &HttpServer{Ready: func() error { return errors.New("bus down") }}
+	s := &Daemon{Ready: func() error { return errors.New("bus down") }}
 	if err := s.ready(); err == nil {
 		t.Fatal("ready() = nil, want the hook's error")
 	}
@@ -76,7 +74,7 @@ func TestReadyWaitsForHook(t *testing.T) {
 
 func TestReadyReportsNotifyFailure(t *testing.T) {
 	t.Setenv("NOTIFY_SOCKET", filepath.Join(t.TempDir(), "absent"))
-	if err := (&HttpServer{}).ready(); err == nil {
+	if err := (&Daemon{}).ready(); err == nil {
 		t.Fatal("ready() = nil, want the sd_notify error")
 	}
 }
@@ -84,12 +82,12 @@ func TestReadyReportsNotifyFailure(t *testing.T) {
 func TestWaitForCredentialsPollsUntilTheStoreUnlocks(t *testing.T) {
 	conn := notifySocket(t)
 
-	origSecrets, origPoll := config.GetSecrets, credentialPoll
-	t.Cleanup(func() { config.GetSecrets, credentialPoll = origSecrets, origPoll })
+	origSecrets, origPoll := getSecrets, credentialPoll
+	t.Cleanup(func() { getSecrets, credentialPoll = origSecrets, origPoll })
 	credentialPoll = time.Millisecond
 
 	polls := 0
-	config.GetSecrets = func(bool) map[string][]byte {
+	getSecrets = func(bool) map[string][]byte {
 		if polls++; polls < 3 {
 			return map[string][]byte{"BW_CLIENTID": {}, "BW_CLIENTSECRET": {}}
 		}
@@ -119,9 +117,9 @@ func TestWaitForCredentialsPollsUntilTheStoreUnlocks(t *testing.T) {
 
 func TestWaitForCredentialsReturnsAtOnceWhenReady(t *testing.T) {
 	conn := notifySocket(t)
-	orig := config.GetSecrets
-	t.Cleanup(func() { config.GetSecrets = orig })
-	config.GetSecrets = func(bool) map[string][]byte {
+	orig := getSecrets
+	t.Cleanup(func() { getSecrets = orig })
+	getSecrets = func(bool) map[string][]byte {
 		return map[string][]byte{"BW_PASSWORD": []byte("pw"), "BW_EMAIL": []byte("me@example.com")}
 	}
 

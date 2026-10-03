@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/transport"
 	"github.com/notapipeline/bwv/pkg/types"
 	"github.com/notapipeline/bwv/testdata"
@@ -30,7 +29,7 @@ import (
 
 // newSyncedServer returns a server whose vault is unlocked and synced from
 // testdata.
-func newSyncedServer(t *testing.T) *HttpServer {
+func newSyncedServer(t *testing.T) *Daemon {
 	t.Helper()
 	teardown := setupSuite(t)
 	t.Cleanup(func() { teardown(t) })
@@ -44,7 +43,7 @@ func newSyncedServer(t *testing.T) *HttpServer {
 			{Code: http.StatusOK, Body: data.Attachment},
 		},
 	}
-	config.GetSecrets = func(bool) map[string][]byte {
+	getSecrets = func(bool) map[string][]byte {
 		return map[string][]byte{
 			"BW_CLIENTID":     []byte("mockid"),
 			"BW_CLIENTSECRET": []byte("mocktoken"),
@@ -53,11 +52,7 @@ func newSyncedServer(t *testing.T) *HttpServer {
 		}
 	}
 
-	cnf := config.New()
-	if err := cnf.Load(config.ConfigModeServer); err != nil {
-		t.Fatal(err)
-	}
-	server := NewHttpServer(cnf)
+	server := NewDaemon()
 	if _, err := server.Bwv.Setup(); err != nil {
 		t.Fatal(err)
 	}

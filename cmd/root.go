@@ -33,8 +33,6 @@ import (
 var vaultItem types.VaultItem = types.VaultItem{}
 var clientCmd types.ClientCmd = types.ClientCmd{}
 
-var cfgFile string
-
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:   "bwv",
@@ -206,7 +204,7 @@ func Execute() {
 			case "-t", "--token", "-f", "--fields", "-p", "--params",
 				"-a", "--attachments", "-P", "--path", "-o", "--output":
 				fallthrough
-			case "--config", "--server", "--port", "--cert", "--key":
+			case "--server", "--port":
 				args = append(args, os.Args[i])
 				args = append(args, os.Args[i+1])
 				i += 2
@@ -230,7 +228,6 @@ func Execute() {
 
 func init() {
 	// These are conistent across all commands
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/bwv/client.yaml)")
 	// The server is reached on the session bus now. These are still accepted
 	// so existing invocations keep working, and ignored.
 	rootCmd.PersistentFlags().StringVar(new(string), "server", "", "")
