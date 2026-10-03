@@ -24,6 +24,9 @@ import (
 
 var wm *gokwallet.WalletManager
 
+// newWalletManager builds the wallet manager; a var for tests.
+var newWalletManager = gokwallet.NewWalletManager
+
 // Gets a secret value from kwallet
 func getSecretFromKWallet(what string) (string, error) {
 	if os.Getenv("USE_LIBSECRET") != "" {
@@ -40,7 +43,7 @@ func getSecretFromKWallet(what string) (string, error) {
 		// discovery slow. Use a fresh RecurseOpts so we don't mutate the
 		// shared gokwallet.DefaultRecurseOpts.
 		r := &gokwallet.RecurseOpts{Wallets: true, Folders: true}
-		if wm, err = gokwallet.NewWalletManager(r, "BWVault"); err != nil {
+		if wm, err = newWalletManager(r, "BWVault"); err != nil {
 			return "", err
 		}
 	}
@@ -61,5 +64,9 @@ func getSecretFromKWallet(what string) (string, error) {
 			return p, nil
 		}
 	}
+	// Not found: drop the manager so the next call discovers again. At boot
+	// the first discovery can run before kwalletd is up and see no wallets;
+	// keeping that result would hide the wallet for the life of the process.
+	wm = nil
 	return "", nil
 }

@@ -74,15 +74,22 @@ func getSecret(what string) string {
 		return value
 	}
 
-	if value, err = getSecretFromKWallet(what); err == nil {
+	// An empty answer is a miss: fall through to the next store.
+	if value, err = kwalletSecret(what); err == nil && value != "" {
 		return value
 	}
 
-	if value, err = getSecretFromSecretsService(what); err == nil {
+	if value, err = secretServiceSecret(what); err == nil {
 		return value
 	}
 	return ""
 }
+
+// The credential stores getSecret reads, in order; vars for tests.
+var (
+	kwalletSecret       = getSecretFromKWallet
+	secretServiceSecret = getSecretFromSecretsService
+)
 
 // GetSecretsFromUserEnvOrStore gets secrets from the user, environment or secrets store
 //
