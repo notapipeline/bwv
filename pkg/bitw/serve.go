@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/coreos/go-systemd/v22/daemon"
 	"github.com/notapipeline/bwv/pkg/cache"
 	"github.com/notapipeline/bwv/pkg/config"
 	"github.com/notapipeline/bwv/pkg/crypto"
@@ -41,6 +42,10 @@ const DefaultPort = 6277
 type HttpServer struct {
 	config *config.Config
 	Bwv    *Bwv
+
+	// Ready, when set, runs once Setup has unlocked and synced the vault; the
+	// server only reports itself ready to systemd once it succeeds.
+	Ready func() error
 }
 
 // NewHttpServer creates a new HttpServer object
@@ -586,6 +591,9 @@ func (s *HttpServer) ListenAndServe(cmdConfig *types.ServeCmd, autoload *chan bo
 	if _, err = s.Bwv.Setup(); err != nil {
 		log.Fatal(err)
 	}
+	if err = s.ready(); err != nil {
+		return err
+	}
 	if s.config.IsSecure() {
 		log.Printf("Listening for secure connections on :%d (whitelist %+v)\n", port, s.config.Whitelist())
 		err = http.ServeTLS(listener, server, s.config.Server.Cert, s.config.Server.Key)
@@ -595,4 +603,18 @@ func (s *HttpServer) ListenAndServe(cmdConfig *types.ServeCmd, autoload *chan bo
 	log.Printf("Listening for unsecured connections on :%d (whitelist %+v)\n", port, s.config.Whitelist())
 	err = http.Serve(listener, server)
 	return err
+}
+
+// ready runs the Ready hook, then tells systemd (Type=notify) the server is up.
+// Outside systemd, NOTIFY_SOCKET is unset and nothing is sent.
+func (s *HttpServer) ready() error {
+	if s.Ready != nil {
+		if err := s.Ready(); err != nil {
+			return fmt.Errorf("server not ready: %w", err)
+		}
+	}
+	if _, err := daemon.SdNotify(false, daemon.SdNotifyReady); err != nil {
+		return fmt.Errorf("could not notify systemd of readiness: %w", err)
+	}
+	return nil
 }

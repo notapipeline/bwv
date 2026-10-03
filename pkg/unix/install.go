@@ -35,6 +35,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+Type=notify
 Environment="NO_DATELOG=true"
 ExecStart=/usr/bin/bwv serve
 ExecReload=/bin/kill -SIGINT "$MAINPID"
@@ -59,9 +60,11 @@ func init() {
 // This will create a systemd service file in ~/.config/systemd/user
 // and enable it to be started on login.
 func InstallService(serviceName string) error {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("unable to locate the home directory: %v", err)
+	}
 	var (
-		err         error
 		service     = fmt.Sprintf("%s.service", serviceName)
 		servicePath = filepath.Join(home, ".config/systemd/user", service)
 		file        *os.File
@@ -101,9 +104,11 @@ func InstallService(serviceName string) error {
 
 // RemoveService kills the current bwv service and removes the service file
 func RemoveService(serviceName string) error {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("unable to locate the home directory: %v", err)
+	}
 	var (
-		err         error
 		channel     = make(chan string)
 		service     = fmt.Sprintf("%s.service", serviceName)
 		servicePath = filepath.Join(home, ".config/systemd/user", service)
