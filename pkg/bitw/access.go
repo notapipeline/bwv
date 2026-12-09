@@ -24,8 +24,9 @@ import (
 )
 
 // Access lists what the command fields grant, without values: for command, or
-// for every command when it is empty. Problems that would make Env fail are on
-// the grants they concern.
+// for every command when it is empty, followed by the entries of the oidc
+// fields that name it. Problems that would make Env fail are on the grants
+// they concern, and so are oidc entries that cannot be a command.
 func (b *Bwv) Access(command string) ([]types.Grant, error) {
 	if b.Secrets == nil || b.Secrets.Data == nil {
 		return nil, errors.New("the vault is not synced")
@@ -41,6 +42,11 @@ func (b *Bwv) Access(command string) ([]types.Grant, error) {
 	for _, c := range commands {
 		for _, g := range resolve(c, all) {
 			out = append(out, g.Grant)
+		}
+	}
+	for _, g := range b.oidcGrants() {
+		if command == "" || g.Command == command {
+			out = append(out, g)
 		}
 	}
 	slices.SortFunc(out, func(a, b types.Grant) int {

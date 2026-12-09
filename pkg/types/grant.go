@@ -16,7 +16,8 @@
 package types
 
 // Grant is one variable a vault item gives a command through its command
-// field. It never carries the value.
+// field, or, with OIDC set, the item's oidc field naming the command for
+// silent sign-in. It never carries the value.
 type Grant struct {
 	// Command is the name the command is run as: glab, or glab@work.
 	Command string `json:"command"`
@@ -27,6 +28,9 @@ type Grant struct {
 	ItemID string `json:"item_id"`
 	// Source is the property or custom field the value is read from.
 	Source string `json:"source"`
+	// OIDC marks the command's entry in the item's oidc field: it carries no
+	// Variable, and its Source is the oidc field.
+	OIDC bool `json:"oidc,omitempty"`
 	// Problem says why the grant cannot be served; empty when it can.
 	Problem string `json:"problem,omitempty"`
 }
