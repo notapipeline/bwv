@@ -92,6 +92,10 @@ var serveCmd = &cobra.Command{
 
 	  GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
 
+	An item that also has a field "command" is left out: its values go only to
+	the commands it names (see bwv links), and its environment file is removed
+	rather than written.
+
 	On every sync, a changed value is published again, the Generation property
 	of io.github.notapipeline.Bwv on the session bus is bumped, a
 	SecretsRotated signal emitted and --secrets-target restarted with

@@ -243,3 +243,76 @@ func TestPublishIgnoresReservedExports(t *testing.T) {
 		}
 	}
 }
+
+func (v fakeVault) Env(command string) (map[string]string, error) {
+	switch command {
+	case "glab":
+		return map[string]string{"GITLAB_TOKEN": "tok-gitlab"}, nil
+	case "broken":
+		return nil, errors.New(`cipher "first": conflict`)
+	}
+	return nil, fmt.Errorf("command %q %w", command, types.ErrNotFound)
+}
+
+func (v fakeVault) Access(command string) ([]types.Grant, error) {
+	if command == "broken" {
+		return nil, errors.New("the vault is not synced")
+	}
+	return []types.Grant{{Command: "glab", Variable: "GITLAB_TOKEN", Item: "gitlab.com", ItemID: "id", Source: "token"}}, nil
+}
+
+func TestEnv(t *testing.T) {
+	var (
+		conn   = sessionBus(t)
+		client = sessionBus(t)
+	)
+	if _, err := newService(conn, fakeVault{}, &fakeManager{}, DefaultTarget); err != nil {
+		t.Fatal(err)
+	}
+	obj := client.Object(conn.Names()[0], ObjectPath)
+
+	var env map[string]string
+	if err := obj.Call(Interface+".Env", 0, "glab").Store(&env); err != nil {
+		t.Fatal(err)
+	}
+	if env["GITLAB_TOKEN"] != "tok-gitlab" || len(env) != 1 {
+		t.Errorf("Env(glab) returned %d variables, want GITLAB_TOKEN alone", len(env))
+	}
+
+	for command, name := range map[string]string{
+		"kubectl": ErrNotFound,
+		"broken":  ErrFailed,
+	} {
+		err := obj.Call(Interface+".Env", 0, command).Err
+		var dbusErr dbus.Error
+		if !errors.As(err, &dbusErr) || dbusErr.Name != name {
+			t.Errorf("Env(%q) error = %v, want %s", command, err, name)
+		}
+	}
+}
+
+func TestAccess(t *testing.T) {
+	var (
+		conn   = sessionBus(t)
+		client = sessionBus(t)
+	)
+	if _, err := newService(conn, fakeVault{}, &fakeManager{}, DefaultTarget); err != nil {
+		t.Fatal(err)
+	}
+	obj := client.Object(conn.Names()[0], ObjectPath)
+
+	var body string
+	if err := obj.Call(Interface+".Access", 0, "").Store(&body); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"command":"glab","variable":"GITLAB_TOKEN","item":"gitlab.com","item_id":"id","source":"token"}]`
+	if body != want {
+		t.Errorf("Access() = %s, want %s", body, want)
+	}
+
+	err := obj.Call(Interface+".Access", 0, "broken").Err
+	var dbusErr dbus.Error
+	if !errors.As(err, &dbusErr) || dbusErr.Name != ErrFailed {
+		t.Errorf("Access(broken) error = %v, want %s", err, ErrFailed)
+	}
+}

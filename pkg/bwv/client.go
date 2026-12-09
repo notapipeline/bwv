@@ -168,7 +168,7 @@ func (c *Client) Raw(ctx context.Context, path string, q Query) (types.SecretRes
 		response types.SecretResponse
 		body     string
 	)
-	if err := c.call(ctx, &body, path, q); err != nil {
+	if err := c.call(ctx, path, &body, "Get", path, q.Properties, q.Fields, q.Attachments, q.SecureNotes); err != nil {
 		return response, err
 	}
 	if err := json.Unmarshal([]byte(body), &response); err != nil {
@@ -177,17 +177,44 @@ func (c *Client) Raw(ctx context.Context, path string, q Query) (types.SecretRes
 	return response, nil
 }
 
-// call invokes Get, retrying for up to Options.Retry while bwv is not on the
-// bus.
-func (c *Client) call(ctx context.Context, body *string, path string, q Query) error {
+// Env returns the environment the vault's command fields give command - glab,
+// or glab@work - for running it. It fails, rather than returning part of it,
+// when any of its variables cannot be served; ErrNotFound means no item names
+// command.
+func (c *Client) Env(ctx context.Context, command string) (map[string]string, error) {
+	var env map[string]string
+	if err := c.call(ctx, command, &env, "Env", command); err != nil {
+		return nil, err
+	}
+	return env, nil
+}
+
+// Access lists what the vault's command fields grant, for command or, when it
+// is empty, for every command. Grants never carry values; a grant that cannot
+// be served says why in its Problem.
+func (c *Client) Access(ctx context.Context, command string) ([]types.Grant, error) {
+	var body string
+	if err := c.call(ctx, command, &body, "Access", command); err != nil {
+		return nil, err
+	}
+	var grants []types.Grant
+	if err := json.Unmarshal([]byte(body), &grants); err != nil {
+		return nil, fmt.Errorf("bwv: unexpected response for access to %q: %w", command, err)
+	}
+	return grants, nil
+}
+
+// call invokes method with args, storing its reply in out and retrying for up
+// to Options.Retry while bwv is not on the bus. subject names what was asked
+// for in a not found error.
+func (c *Client) call(ctx context.Context, subject string, out any, method string, args ...any) error {
 	var (
 		obj      = c.conn.Object(c.opts.Destination, session.ObjectPath)
 		deadline = time.Now().Add(c.opts.Retry)
 	)
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
-		err := obj.CallWithContext(callCtx, session.Interface+".Get", 0,
-			path, q.Properties, q.Fields, q.Attachments, q.SecureNotes).Store(body)
+		err := obj.CallWithContext(callCtx, session.Interface+"."+method, 0, args...).Store(out)
 		cancel()
 
 		var dbusErr dbus.Error
@@ -197,7 +224,7 @@ func (c *Client) call(ctx context.Context, body *string, path string, q Query) e
 		case !errors.As(err, &dbusErr):
 			return fmt.Errorf("bwv: %w", err)
 		case dbusErr.Name == session.ErrNotFound:
-			return fmt.Errorf("bwv: %q %w", path, ErrNotFound)
+			return fmt.Errorf("bwv: %q %w", subject, ErrNotFound)
 		case !absent(dbusErr) || time.Now().After(deadline):
 			return fmt.Errorf("bwv: %w", err)
 		}

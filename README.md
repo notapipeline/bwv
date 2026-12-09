@@ -92,6 +92,11 @@ full suite by hand at any time with `pre-commit run --all-files`.
   - `stop` stop the userspace systemd service
   - `status` Get the status of the service (usually one of "running" or "dead")
   - `remove` Stop the userspace systemd service and remove it entirely.
+- `run [--] command[@label] [args...]` Run a command with the variables the
+  vault gives it (see [Commands](#commands-1)).
+- `links [--dir DIR]` Link every command the vault names to bwv.
+- `access [command[@label]]` List which commands get which variables, without
+  values.
 - `path/to/secret[?[field|property]=value` Get the secret at a given path,
   optionally followed by specific properties to read
 
@@ -282,6 +287,70 @@ When they differ, `$BWV_EXPORTS` from the user manager names exactly the
 variables to import from it, so a new export reaches shells without listing
 it anywhere but the vault.
 
+An item with a `command` field (see below) is left out of the published
+environment: its values go only to the commands it names.
+
+### Commands
+
+A field `command` on an item gives its values to the commands it names, and to
+nothing else. It is a comma separated list of entries:
+
+- `glab` gives `glab` every variable of the item's `export` field.
+- `glab=GITLAB_TOKEN=30d` gives `glab` the custom field (or property) `30d` as
+  `GITLAB_TOKEN`, overriding the `export` field's `GITLAB_TOKEN` for `glab`
+  alone. Without a bare `glab` entry, `glab` gets only the variables its
+  explicit entries name.
+- `glab@work` is a command of its own, for a second account: run as
+  `glab@work`, bwv runs `glab` with the variables of the items naming
+  `glab@work`, and never those of items naming plain `glab`. The label is
+  free text.
+
+```
+export:  GITLAB_TOKEN:token,GITLAB_HOST:host
+command: glab,glab=GITLAB_TOKEN=30d,renovate=RENOVATE_TOKEN=30d
+```
+
+A command gets the variables of every item that names it, so one tool can draw
+on several items. If any of them cannot be served - a field that is missing,
+an entry that does not parse, or two items giving the same variable different
+values - the command is not run at all, and bwv says which item and variable
+is at fault. Values are never printed.
+
+An item with a `command` field is left out of `--publish-env`, and its
+`environment` file is removed instead of written, so adding the field is the
+whole move from the session environment to the commands that use it.
+
+`bwv links` makes a link to bwv for every command the vault names, by default
+in `$XDG_DATA_HOME/bwv/bin` (`~/.local/share/bwv/bin`), and removes links whose
+command no longer appears. It never touches a file there that is not a link to
+bwv. Put the directory first on `PATH` for the whole session, so services and
+non-interactive shells find the links too:
+
+```
+# ~/.config/environment.d/10-bwv.conf
+PATH=${XDG_DATA_HOME:-${HOME}/.local/share}/bwv/bin:${PATH}
+```
+
+Started through a link, bwv asks the server for the command's variables, finds
+the real command on `PATH` by skipping every copy of bwv itself, and replaces
+itself with it. `PATH` is left as it is, so whatever the command starts still
+goes through the links. `bwv run -- glab@work mr list` does the same without a
+link.
+
+`bwv access` lists every command with the variables it gets and the item and
+field each comes from; `bwv access glab@work` lists one command. Grants that
+cannot be served say why. Use it to check a mapping before running the tool,
+and to review which tools hold which credentials.
+
+```
+$ bwv access glab@work
++-----------+--------------+------+-------+---------+
+| COMMAND   | VARIABLE     | ITEM | FIELD | PROBLEM |
++-----------+--------------+------+-------+---------+
+| glab@work | GITLAB_TOKEN | work | token |         |
++-----------+--------------+------+-------+---------+
+```
+
 ### systemd
 
 `bwv service install` installs a `Type=notify` user unit. bwv reports itself
@@ -300,6 +369,12 @@ bwv claims `io.github.notapipeline.Bwv` on the session bus and serves
   returns the item(s) at `path` as JSON, `{"message": ...}`, shaped exactly as
   the `bwv` command prints them. Nothing found is the
   `io.github.notapipeline.Bwv.Error.NotFound` error.
+- `Env(s command) -> a{ss}` returns the variables the vault's `command` fields
+  give `command` (`glab`, `glab@work`). No item naming it is
+  `io.github.notapipeline.Bwv.Error.NotFound`; any variable that cannot be
+  served fails the whole call with `io.github.notapipeline.Bwv.Error.Failed`.
+- `Access(s command) -> s` returns, as JSON, what the `command` fields grant
+  `command`, or every command when it is empty, without values.
 - `Generation` (`t`, read only) changes whenever the published environment
   rotates.
 - `SecretsRotated(t generation)` is emitted on each rotation.
@@ -330,6 +405,10 @@ company := items[0].Identity["company"]
 values, err := c.GetProperties(ctx, "example/test", "username", "password")
 fields, err := c.GetFields(ctx, "example/test", "unseal-1", "unseal-2")
 files, err := c.GetAttachments(ctx, "example/test", "id_rsa")
+
+// the environment the command fields give a command, and the grants behind it
+env, err := c.Env(ctx, "glab@work")
+grants, err := c.Access(ctx, "glab@work")
 ```
 
 The zero `Options` opens a private session bus connection; pass `Conn` to use

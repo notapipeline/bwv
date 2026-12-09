@@ -41,7 +41,8 @@ const (
 	ObjectPath = dbus.ObjectPath("/io/github/notapipeline/Bwv")
 	Interface  = "io.github.notapipeline.Bwv"
 
-	// ErrNotFound and ErrFailed are the D-Bus error names Get fails with.
+	// ErrNotFound and ErrFailed are the D-Bus error names Get and Env fail
+	// with.
 	ErrNotFound = Interface + ".Error.NotFound"
 	ErrFailed   = Interface + ".Error.Failed"
 
@@ -57,9 +58,13 @@ const (
 	DefaultTarget = "bwv-secrets.target"
 )
 
-// Vault answers Get.
+// Vault answers Get, Env and Access.
 type Vault interface {
 	Lookup(path string, q types.Query) (types.SecretResponse, error)
+	// Env is the environment the vault's command fields give command.
+	Env(command string) (map[string]string, error)
+	// Access lists those grants without values, for command or for all.
+	Access(command string) ([]types.Grant, error)
 }
 
 // manager is the slice of org.freedesktop.systemd1.Manager the service uses.
@@ -121,7 +126,7 @@ func newService(conn *dbus.Conn, vault Vault, m manager, target string) (*Servic
 	}
 	s.props = props
 
-	if err = conn.ExportMethodTable(map[string]any{"Get": s.get}, ObjectPath, Interface); err != nil {
+	if err = conn.ExportMethodTable(map[string]any{"Get": s.get, "Env": s.env, "Access": s.access}, ObjectPath, Interface); err != nil {
 		return nil, fmt.Errorf("could not export methods: %w", err)
 	}
 
@@ -141,6 +146,18 @@ func newService(conn *dbus.Conn, vault Vault, m manager, target string) (*Servic
 						{Name: "attachments", Type: "as", Direction: "in"},
 						{Name: "securenotes", Type: "b", Direction: "in"},
 						{Name: "response", Type: "s", Direction: "out"},
+					},
+				}, {
+					Name: "Env",
+					Args: []introspect.Arg{
+						{Name: "command", Type: "s", Direction: "in"},
+						{Name: "environment", Type: "a{ss}", Direction: "out"},
+					},
+				}, {
+					Name: "Access",
+					Args: []introspect.Arg{
+						{Name: "command", Type: "s", Direction: "in"},
+						{Name: "grants", Type: "s", Direction: "out"},
 					},
 				}},
 				Properties: props.Introspection(Interface),
@@ -172,6 +189,42 @@ func (s *Service) get(path string, properties, fields, attachments []string, sec
 	}
 
 	b, err := json.Marshal(response)
+	if err != nil {
+		return "", dbus.NewError(ErrFailed, []any{err.Error()})
+	}
+	return string(b), nil
+}
+
+// env answers the Env method: the variables command is given. It fails with
+// ErrNotFound when no cipher names command, and with ErrFailed when any of its
+// variables cannot be served, so nothing is ever given in part.
+func (s *Service) env(command string) (map[string]string, *dbus.Error) {
+	log.Printf("[ENV] %s", command)
+
+	env, err := s.vault.Env(command)
+	if errors.Is(err, types.ErrNotFound) {
+		return nil, dbus.NewError(ErrNotFound, []any{err.Error()})
+	}
+	if err != nil {
+		log.Printf("[ERROR] %s: %v", command, err)
+		return nil, dbus.NewError(ErrFailed, []any{err.Error()})
+	}
+	return env, nil
+}
+
+// access answers the Access method with the JSON encoded grants for command,
+// or for every command when it is empty. Values are never included.
+func (s *Service) access(command string) (string, *dbus.Error) {
+	log.Printf("[ACCESS] %s", command)
+
+	grants, err := s.vault.Access(command)
+	if err != nil {
+		return "", dbus.NewError(ErrFailed, []any{err.Error()})
+	}
+	if grants == nil {
+		grants = []types.Grant{}
+	}
+	b, err := json.Marshal(grants)
 	if err != nil {
 		return "", dbus.NewError(ErrFailed, []any{err.Error()})
 	}

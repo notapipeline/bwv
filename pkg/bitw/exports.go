@@ -39,24 +39,22 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // sync.
 func (b *Bwv) Exports() (map[string]string, error) {
 	var (
-		env    = make(map[string]string)
-		owner  = make(map[string]string)
-		errs   []error
-		cipher *DecryptedCipher
+		env   = make(map[string]string)
+		owner = make(map[string]string)
+		errs  []error
 	)
 
-	for _, item := range b.Secrets.Data.Sync.Secrets {
-		name, err := b.Secrets.DecryptCipherStr(item.Name, item.Key)
-		if err != nil {
-			log.Printf("[ERROR] cannot decrypt name for cipher id=%s: %v", item.ID, err)
-			continue
-		}
-		cipher = NewDecryptedCipher(b)
-		cipher.decryptBody(item, name)
+	for _, cipher := range b.decryptedBodies() {
 		spec, ok := cipher.Fields[ExportField]
 		if !ok {
 			continue
 		}
+		// An item with a command field gives its exports only to the commands
+		// it names.
+		if _, scoped := cipher.Fields[CommandField]; scoped {
+			continue
+		}
+		name := cipher.Name
 
 		for _, entry := range strings.Split(spec, ",") {
 			variable, value, err := resolveExport(cipher, strings.TrimSpace(entry))
@@ -82,11 +80,36 @@ func resolveExport(c *DecryptedCipher, entry string) (variable, value string, er
 	if !envName.MatchString(variable) {
 		return "", "", fmt.Errorf("export entry %q: %q is not a valid variable name", entry, variable)
 	}
-	if v, ok := c.Get(source).(string); ok && v != "" {
-		return variable, v, nil
-	}
-	if v := c.Fields[source]; v != "" {
+	if v, ok := c.value(source); ok {
 		return variable, v, nil
 	}
 	return "", "", fmt.Errorf("export %s: cipher has no value for %q", variable, source)
+}
+
+// value is the cipher's non-empty property or custom field named source.
+func (c *DecryptedCipher) value(source string) (string, bool) {
+	if v, ok := c.Get(source).(string); ok && v != "" {
+		return v, true
+	}
+	if v := c.Fields[source]; v != "" {
+		return v, true
+	}
+	return "", false
+}
+
+// decryptedBodies decrypts every cipher in the vault without its attachments.
+// A cipher whose name cannot be decrypted is logged and left out.
+func (b *Bwv) decryptedBodies() []*DecryptedCipher {
+	var ciphers []*DecryptedCipher
+	for _, item := range b.Secrets.Data.Sync.Secrets {
+		name, err := b.Secrets.DecryptCipherStr(item.Name, item.Key)
+		if err != nil {
+			log.Printf("[ERROR] cannot decrypt name for cipher id=%s: %v", item.ID, err)
+			continue
+		}
+		cipher := NewDecryptedCipher(b)
+		cipher.decryptBody(item, name)
+		ciphers = append(ciphers, cipher)
+	}
+	return ciphers
 }

@@ -96,10 +96,7 @@ func (a *Autoloader) AutoLoad(bwv *bitw.Bwv) error {
 	}
 
 	for _, c := range ciphers {
-		var (
-			autoload    string
-			environment string
-		)
+		var autoload string
 		if autoload, ok = c.Fields["autoload"]; ok {
 			e := a.addCipherKeys(autoload, &c)
 			if len(e) > 0 {
@@ -107,12 +104,8 @@ func (a *Autoloader) AutoLoad(bwv *bitw.Bwv) error {
 			}
 		}
 
-		if environment, ok = c.Fields["environment"]; ok {
-			var environments = strings.Split(environment, ",")
-			e := a.createEnvironmentFile(environments, &c)
-			if e != nil {
-				errors = append(errors, e)
-			}
+		if e := a.environment(&c); e != nil {
+			errors = append(errors, e)
 		}
 	}
 
@@ -123,6 +116,30 @@ func (a *Autoloader) AutoLoad(bwv *bitw.Bwv) error {
 		return fmt.Errorf("failed to load all keys check logs for details")
 	}
 	return nil
+}
+
+// environment writes the environment file of a cipher with an environment
+// field. A cipher that also has a command field gives its values only to the
+// commands it names, so its file is removed instead.
+func (a *Autoloader) environment(c *bitw.DecryptedCipher) error {
+	environment, ok := c.Fields["environment"]
+	if !ok {
+		return nil
+	}
+	if _, scoped := c.Fields[bitw.CommandField]; scoped {
+		name := environmentFile(c)
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("cipher %q : failed to remove environment file %q : error was %q", c.Name, name, err)
+		}
+		return nil
+	}
+	return a.createEnvironmentFile(strings.Split(environment, ","), c)
+}
+
+// environmentFile is the path of the cipher's environment file.
+func environmentFile(c *bitw.DecryptedCipher) string {
+	name := regexp.MustCompile(`[^a-zA-Z0-9 ]+`).ReplaceAllString(c.Name, "_")
+	return filepath.Join(os.Getenv("HOME"), ".config", "bwv", "environment", name+".env")
 }
 
 // createEnvironmentFile creates an environment file for the given cipher
@@ -139,10 +156,8 @@ func (a *Autoloader) createEnvironmentFile(environment []string, c *bitw.Decrypt
 		file      *os.File
 		envData   strings.Builder
 	)
-	name = regexp.MustCompile(`[^a-zA-Z0-9 ]+`).ReplaceAllString(c.Name, "_")
-	envPrefix = strings.ToUpper(name)
-
-	name = filepath.Join(os.Getenv("HOME"), ".config", "bwv", "environment", name+".env")
+	envPrefix = strings.ToUpper(regexp.MustCompile(`[^a-zA-Z0-9 ]+`).ReplaceAllString(c.Name, "_"))
+	name = environmentFile(c)
 	if _, err := os.Stat(name); err != nil {
 		if file, err = os.Create(name); err != nil {
 			return fmt.Errorf("cipher %q : failed to create environment file %q : error was %q", c.Name, name, err)
