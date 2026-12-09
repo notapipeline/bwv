@@ -49,7 +49,9 @@ name, without `@label`) is on the oidc list, its environment also gets:
   `xdg-open`, `x-www-browser` and `www-browser` to bwv. It is not added twice.
 - `BWV_OIDC_COMMAND=<name>`, for attribution.
 
-A command on the oidc list with no variable grants still runs. `bwv links`
+A command on the oidc list with no variable grants still runs. If the server
+cannot give the oidc list (one older than it), the command runs without the
+handler, with a warning on stderr: it signs in as it would without bwv. `bwv links`
 links every oidc command into the link directory as well, and (re)creates the
 handler links. `bwv access` lists oidc commands with `(silent sign-in)` in
 place of a variable and `oidc` as the field.
