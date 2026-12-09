@@ -177,9 +177,9 @@ func (c *Client) Raw(ctx context.Context, path string, q Query) (types.SecretRes
 	return response, nil
 }
 
-// call invokes method with args, storing its reply in out and retrying for up
-// to Options.Retry while bwv is not on the bus. subject names what was asked
-// for in a not found error.
+// call invokes method with args, storing its reply in out - nil for a method
+// that returns nothing - and retrying for up to Options.Retry while bwv is
+// not on the bus. subject names what was asked for in a not found error.
 func (c *Client) call(ctx context.Context, subject string, out any, method string, args ...any) error {
 	var (
 		obj      = c.conn.Object(c.opts.Destination, session.ObjectPath)
@@ -187,7 +187,11 @@ func (c *Client) call(ctx context.Context, subject string, out any, method strin
 	)
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
-		err := obj.CallWithContext(callCtx, session.Interface+"."+method, 0, args...).Store(out)
+		call := obj.CallWithContext(callCtx, session.Interface+"."+method, 0, args...)
+		err := call.Err
+		if err == nil && out != nil {
+			err = call.Store(out)
+		}
 		cancel()
 
 		var dbusErr dbus.Error

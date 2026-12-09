@@ -26,3 +26,8 @@ func (s *Daemon) Env(command string) (map[string]string, error) {
 func (s *Daemon) Access(command string) ([]types.Grant, error) {
 	return s.Bwv.Access(command)
 }
+
+// OIDC lists the commands the vault's oidc fields name.
+func (s *Daemon) OIDC() ([]string, error) {
+	return s.Bwv.OIDC()
+}

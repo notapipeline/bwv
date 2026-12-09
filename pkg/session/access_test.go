@@ -35,7 +35,7 @@ func TestAccess(t *testing.T) {
 		conn   = sessionBus(t)
 		client = sessionBus(t)
 	)
-	if _, err := newService(conn, fakeVault{}, &fakeManager{}, DefaultTarget); err != nil {
+	if _, err := newService(conn, fakeVault{}, &fakeManager{}, nil, DefaultTarget); err != nil {
 		t.Fatal(err)
 	}
 	obj := client.Object(conn.Names()[0], ObjectPath)

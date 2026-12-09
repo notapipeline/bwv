@@ -45,7 +45,10 @@ type commandVault interface {
 
 // methods are the service's D-Bus methods.
 func (s *Service) methods() map[string]any {
-	return map[string]any{"Get": s.get, "Env": s.env, "Access": s.access}
+	return map[string]any{
+		"Get": s.get, "Env": s.env, "Access": s.access,
+		"OIDC": s.oidcCommands, "Login": s.login,
+	}
 }
 
 // methodIntrospection describes the methods to introspection.
@@ -70,6 +73,17 @@ var methodIntrospection = []introspect.Method{{
 	Args: []introspect.Arg{
 		{Name: "command", Type: "s", Direction: argIn},
 		{Name: "grants", Type: "s", Direction: argOut},
+	},
+}, {
+	Name: "OIDC",
+	Args: []introspect.Arg{
+		{Name: "commands", Type: "as", Direction: argOut},
+	},
+}, {
+	Name: "Login",
+	Args: []introspect.Arg{
+		{Name: "url", Type: "s", Direction: argIn},
+		{Name: "caller", Type: "s", Direction: argIn},
 	},
 }}
 

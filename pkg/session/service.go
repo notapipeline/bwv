@@ -58,10 +58,11 @@ const (
 	DefaultTarget = "bwv-secrets.target"
 )
 
-// Vault answers Get, Env and Access.
+// Vault answers Get, Env, Access and OIDC.
 type Vault interface {
 	Lookup(path string, q types.Query) (types.SecretResponse, error)
 	commandVault
+	oidcVault
 }
 
 // manager is the slice of org.freedesktop.systemd1.Manager the service uses.
@@ -90,12 +91,19 @@ type Service struct {
 	props     *prop.Properties
 	target    string
 	published map[string]string
+	logins    *logins
 }
 
 // NewService exports the bwv object on conn, restarting target on rotation. It
 // does not claim BusName: call Claim once the service is ready to be found.
+// Sign-ins passed to Login go to the browser extension's host and the
+// desktop's notifications on conn.
 func NewService(conn *dbus.Conn, vault Vault, target string) (*Service, error) {
-	return newService(conn, vault, systemdManager{conn.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")}, target)
+	l := newLogins(vault, newBusHost(conn), newBusDesktop(conn))
+	if err := l.watch(conn); err != nil {
+		return nil, err
+	}
+	return newService(conn, vault, systemdManager{conn.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")}, l, target)
 }
 
 // Claim takes BusName on conn, failing if another bwv holds it.
@@ -110,8 +118,8 @@ func Claim(conn *dbus.Conn) error {
 	return nil
 }
 
-func newService(conn *dbus.Conn, vault Vault, m manager, target string) (*Service, error) {
-	s := &Service{conn: conn, vault: vault, manager: m, target: target}
+func newService(conn *dbus.Conn, vault Vault, m manager, l *logins, target string) (*Service, error) {
+	s := &Service{conn: conn, vault: vault, manager: m, logins: l, target: target}
 
 	// Seeded from the clock so a restarted bwv never repeats a generation a
 	// shell has already seen.

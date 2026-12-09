@@ -75,7 +75,7 @@ func TestPublish(t *testing.T) {
 		client = sessionBus(t)
 		m      = &fakeManager{}
 	)
-	p, err := newService(conn, fakeVault{}, m, DefaultTarget)
+	p, err := newService(conn, fakeVault{}, m, nil, DefaultTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestGet(t *testing.T) {
 		client = sessionBus(t)
 		vault  = fakeVault{"example/test": "found"}
 	)
-	if _, err := newService(conn, vault, &fakeManager{}, DefaultTarget); err != nil {
+	if _, err := newService(conn, vault, &fakeManager{}, nil, DefaultTarget); err != nil {
 		t.Fatal(err)
 	}
 	obj := client.Object(conn.Names()[0], ObjectPath)
@@ -225,7 +225,7 @@ func TestGet(t *testing.T) {
 // overwrite the generation or hide variables from shells importing the list.
 func TestPublishIgnoresReservedExports(t *testing.T) {
 	m := &fakeManager{}
-	p, err := newService(sessionBus(t), fakeVault{}, m, DefaultTarget)
+	p, err := newService(sessionBus(t), fakeVault{}, m, nil, DefaultTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
