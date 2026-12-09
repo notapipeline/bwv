@@ -1,0 +1,27 @@
+{
+  "name": "bwv-oidc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Completes bwv's OIDC logins silently in the browser's own profile.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "clean": "rm -rf dist build",
+    "build": "npm run clean && tsc -p tsconfig.build.json && cp manifest.json dist/manifest.json",
+    "test": "tsc -p tsconfig.json && node --test \"build/test/**/*.test.js\"",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config --max-warnings 0 --report-unused-disable-directives-severity error --report-unused-inline-configs error .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run build && npm run typecheck && npm run test && npm run lint && npm run format:check",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
