@@ -87,9 +87,13 @@ func (a *Autoloader) createEnvironmentFile(environment []string, c *bitw.Decrypt
 
 	for _, e := range environment {
 		e = strings.TrimSpace(e)
-		if v := c.Get(e); v != "" {
-			fmt.Fprintf(&envData, "export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v)
-		} else if v, ok := c.Fields[e]; ok && v != "" {
+		// Get answers nil, not "", for a name that is no property, so a
+		// custom field is only reached once Get has no string for it.
+		v, _ := c.Get(e).(string)
+		if v == "" {
+			v = c.Fields[e]
+		}
+		if v != "" {
 			fmt.Fprintf(&envData, "export %s_%s=%s\n", envPrefix, strings.ToUpper(e), v)
 		}
 	}

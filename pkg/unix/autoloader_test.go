@@ -60,3 +60,24 @@ func TestEnvironmentFileFollowsTheCommandField(t *testing.T) {
 		t.Errorf("environment() error = %v with no file to remove", err)
 	}
 }
+
+func TestEnvironmentFileWritesCustomFields(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	a := NewAutoloader(nil)
+
+	c := &bitw.DecryptedCipher{Name: "gitlab", Username: "me", Fields: map[string]string{
+		"environment": "username, token, empty, absent",
+		"token":       "tok-gitlab",
+		"empty":       "",
+	}}
+	if err := a.environment(c); err != nil {
+		t.Fatalf("environment() error = %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(a.envPath, "gitlab.env"))
+	if err != nil {
+		t.Fatalf("environment file not written: %v", err)
+	}
+	if want := "export GITLAB_USERNAME=me\nexport GITLAB_TOKEN=tok-gitlab\n"; string(b) != want {
+		t.Errorf("environment file = %q, want %q", b, want)
+	}
+}
