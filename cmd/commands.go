@@ -82,14 +82,7 @@ command it would have been is skipped, and reported.`,
 			commands = append(commands, g.Command)
 		}
 		r, err := link(linkDir, self, commands)
-		for _, l := range []struct {
-			verb  string
-			names []string
-		}{{"created", r.Created}, {"removed", r.Removed}, {"kept", r.Kept}} {
-			for _, name := range l.names {
-				fmt.Printf("%s %s\n", l.verb, name)
-			}
-		}
+		printLinked(r)
 		for _, name := range r.Skipped {
 			fmt.Fprintf(os.Stderr, "skipped %s: not a valid command name, or a file that is not a link to bwv is in the way\n", name)
 		}
@@ -124,6 +117,18 @@ until it is fixed.`,
 		}
 		printGrants(os.Stdout, grants)
 	},
+}
+
+// printLinked reports what bwv links did, one line per command.
+func printLinked(r linked) {
+	for _, l := range []struct {
+		did   outcome
+		names []string
+	}{{created, r.Created}, {removed, r.Removed}, {kept, r.Kept}} {
+		for _, name := range l.names {
+			fmt.Printf("%s %s\n", l.did, name)
+		}
+	}
 }
 
 // access asks bwv for the grants of command, or of all commands.

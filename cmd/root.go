@@ -187,10 +187,9 @@ func toQuery(path, parameters string) (string, types.Query, error) {
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
-	// Started through a link made by bwv links: run that command instead.
-	if RunShim() {
-		return
-	}
+	// Started through a link made by bwv links, this runs that command and
+	// never returns.
+	RunShim()
 	rootCmd.SilenceErrors = true
 	if c, err := rootCmd.ExecuteC(); err != nil {
 		if rootCmd != c {

@@ -107,30 +107,45 @@ func TestWithEnv(t *testing.T) {
 	}
 }
 
-func TestLink(t *testing.T) {
-	var (
-		root  = t.TempDir()
-		self  = executable(t, filepath.Join(root, "usr", "bin"), "bwv")
-		dir   = filepath.Join(root, "shims")
-		other = executable(t, dir, "mine")
-	)
-	stale := filepath.Join(dir, "stale")
+// linkFixture is a bwv binary and a link directory holding a file of its own
+// and a stale link to bwv.
+func linkFixture(t *testing.T) (root, self, dir, other, stale string) {
+	t.Helper()
+	root = t.TempDir()
+	self = executable(t, filepath.Join(root, "usr", "bin"), "bwv")
+	dir = filepath.Join(root, "shims")
+	other = executable(t, dir, "mine")
+	stale = filepath.Join(dir, "stale")
 	if err := os.Symlink(self, stale); err != nil {
 		t.Fatal(err)
 	}
+	return root, self, dir, other, stale
+}
 
+func TestLinkReportsWhatItDid(t *testing.T) {
+	_, self, dir, _, _ := linkFixture(t)
 	r, err := link(dir, self, []string{"glab", "glab@work", "mine", "../escape"})
 	if err != nil {
 		t.Fatalf("link() error = %v", err)
 	}
-	if want := []string{"glab", "glab@work"}; !slices.Equal(r.Created, want) {
-		t.Errorf("created %q, want %q", r.Created, want)
+	for _, c := range []struct {
+		what      string
+		got, want []string
+	}{
+		{"created", r.Created, []string{"glab", "glab@work"}},
+		{"removed", r.Removed, []string{"stale"}},
+		{"skipped", r.Skipped, []string{"../escape", "mine"}},
+	} {
+		if !slices.Equal(c.got, c.want) {
+			t.Errorf("%s %q, want %q", c.what, c.got, c.want)
+		}
 	}
-	if want := []string{"stale"}; !slices.Equal(r.Removed, want) {
-		t.Errorf("removed %q, want %q", r.Removed, want)
-	}
-	if want := []string{"../escape", "mine"}; !slices.Equal(r.Skipped, want) {
-		t.Errorf("skipped %q, want %q", r.Skipped, want)
+}
+
+func TestLinkTouchesOnlyItsOwnLinks(t *testing.T) {
+	root, self, dir, other, stale := linkFixture(t)
+	if _, err := link(dir, self, []string{"glab", "glab@work", "mine", "../escape"}); err != nil {
+		t.Fatalf("link() error = %v", err)
 	}
 	for _, name := range []string{"glab", "glab@work"} {
 		if target, err := os.Readlink(filepath.Join(dir, name)); err != nil || target != self {
@@ -146,13 +161,19 @@ func TestLink(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(root, "escape")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a link was made outside the directory: %v", err)
 	}
+}
 
-	// A second run changes nothing.
-	r, err = link(dir, self, []string{"glab", "glab@work"})
+func TestLinkTwiceChangesNothing(t *testing.T) {
+	_, self, dir, _, _ := linkFixture(t)
+	commands := []string{"glab", "glab@work"}
+	if _, err := link(dir, self, commands); err != nil {
+		t.Fatalf("link() error = %v", err)
+	}
+	r, err := link(dir, self, commands)
 	if err != nil {
 		t.Fatalf("link() error = %v", err)
 	}
-	if len(r.Created)+len(r.Removed) != 0 || !slices.Equal(r.Kept, []string{"glab", "glab@work"}) {
+	if len(r.Created)+len(r.Removed) != 0 || !slices.Equal(r.Kept, commands) {
 		t.Errorf("second run = %+v, want everything kept", r)
 	}
 }

@@ -136,64 +136,54 @@ func TestEnvLabelIsItsOwnCommandWithoutFallback(t *testing.T) {
 	}
 }
 
-func TestEnvFailsClosed(t *testing.T) {
-	tests := []struct {
-		name    string
-		secrets []func(*Bwv) types.Secret
-		command string
-		mention []string
-	}{
+type failClosedCase struct {
+	name    string
+	secrets []func(*Bwv) types.Secret
+	mention []string
+}
+
+func failClosedCases(t *testing.T) []failClosedCase {
+	one := func(fields map[string]string) []func(*Bwv) types.Secret {
+		return []func(*Bwv) types.Secret{item(t, id1, "first", fields)}
+	}
+	return []failClosedCase{
 		{
 			name: "conflicting values from two items",
 			secrets: []func(*Bwv) types.Secret{
 				item(t, id1, "first", map[string]string{"token": "tok-first", "export": "TOKEN:token", "command": "tool"}),
 				item(t, id2, "second", map[string]string{"token": "tok-second", "export": "TOKEN:token", "command": "tool"}),
 			},
-			command: "tool",
 			mention: []string{"TOKEN", "first", "second"},
 		},
 		{
-			name: "one export of several is broken",
-			secrets: []func(*Bwv) types.Secret{
-				item(t, id1, "first", map[string]string{"token": "tok-first", "export": "GOOD:token,BROKEN:nofield", "command": "tool"}),
-			},
-			command: "tool",
+			name:    "one export of several is broken",
+			secrets: one(map[string]string{"token": "tok-first", "export": "GOOD:token,BROKEN:nofield", "command": "tool"}),
 			mention: []string{"BROKEN", "nofield", "first"},
 		},
 		{
-			name: "explicit entry names a missing field",
-			secrets: []func(*Bwv) types.Secret{
-				item(t, id1, "first", map[string]string{"token": "tok-first", "command": "tool=TOKEN=missing"}),
-			},
-			command: "tool",
+			name:    "explicit entry names a missing field",
+			secrets: one(map[string]string{"token": "tok-first", "command": "tool=TOKEN=missing"}),
 			mention: []string{"TOKEN", "missing"},
 		},
 		{
-			name: "bare entry without an export field",
-			secrets: []func(*Bwv) types.Secret{
-				item(t, id1, "first", map[string]string{"token": "tok-first", "command": "tool"}),
-			},
-			command: "tool",
+			name:    "bare entry without an export field",
+			secrets: one(map[string]string{"token": "tok-first", "command": "tool"}),
 			mention: []string{"first", "export"},
 		},
 		{
-			name: "malformed explicit entry",
-			secrets: []func(*Bwv) types.Secret{
-				item(t, id1, "first", map[string]string{"token": "tok-first", "command": "tool=TOKEN"}),
-			},
-			command: "tool",
+			name:    "malformed explicit entry",
+			secrets: one(map[string]string{"token": "tok-first", "command": "tool=TOKEN"}),
 			mention: []string{"tool=TOKEN"},
 		},
 	}
-	for _, tt := range tests {
+}
+
+func TestEnvFailsClosed(t *testing.T) {
+	for _, tt := range failClosedCases(t) {
 		t.Run(tt.name, func(t *testing.T) {
-			b := vault(t, tt.secrets...)
-			env, err := b.Env(tt.command)
-			if err == nil {
-				t.Fatalf("Env(%q) = %v, want an error", tt.command, keys(env))
-			}
-			if env != nil {
-				t.Errorf("Env(%q) returned %v alongside the error, want nothing", tt.command, keys(env))
+			env, err := vault(t, tt.secrets...).Env("tool")
+			if err == nil || env != nil {
+				t.Fatalf("Env(tool) = %v, %v; want an error and nothing else", keys(env), err)
 			}
 			for _, m := range tt.mention {
 				if !strings.Contains(err.Error(), m) {

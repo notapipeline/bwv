@@ -56,6 +56,10 @@ const (
 
 	// DefaultTarget is restarted on rotation; consumers join it with PartOf=.
 	DefaultTarget = "bwv-secrets.target"
+
+	// argIn and argOut are the directions of a method's introspected args.
+	argIn  = "in"
+	argOut = "out"
 )
 
 // Vault answers Get, Env and Access.
@@ -140,24 +144,24 @@ func newService(conn *dbus.Conn, vault Vault, m manager, target string) (*Servic
 				Methods: []introspect.Method{{
 					Name: "Get",
 					Args: []introspect.Arg{
-						{Name: "path", Type: "s", Direction: "in"},
-						{Name: "properties", Type: "as", Direction: "in"},
-						{Name: "fields", Type: "as", Direction: "in"},
-						{Name: "attachments", Type: "as", Direction: "in"},
-						{Name: "securenotes", Type: "b", Direction: "in"},
-						{Name: "response", Type: "s", Direction: "out"},
+						{Name: "path", Type: "s", Direction: argIn},
+						{Name: "properties", Type: "as", Direction: argIn},
+						{Name: "fields", Type: "as", Direction: argIn},
+						{Name: "attachments", Type: "as", Direction: argIn},
+						{Name: "securenotes", Type: "b", Direction: argIn},
+						{Name: "response", Type: "s", Direction: argOut},
 					},
 				}, {
 					Name: "Env",
 					Args: []introspect.Arg{
-						{Name: "command", Type: "s", Direction: "in"},
-						{Name: "environment", Type: "a{ss}", Direction: "out"},
+						{Name: "command", Type: "s", Direction: argIn},
+						{Name: "environment", Type: "a{ss}", Direction: argOut},
 					},
 				}, {
 					Name: "Access",
 					Args: []introspect.Arg{
-						{Name: "command", Type: "s", Direction: "in"},
-						{Name: "grants", Type: "s", Direction: "out"},
+						{Name: "command", Type: "s", Direction: argIn},
+						{Name: "grants", Type: "s", Direction: argOut},
 					},
 				}},
 				Properties: props.Introspection(Interface),

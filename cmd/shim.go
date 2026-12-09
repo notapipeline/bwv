@@ -50,18 +50,15 @@ func shimName(argv0, self string) (string, bool) {
 }
 
 // RunShim runs the command bwv was started as, when it was started through a
-// link, and does not return; otherwise it returns false.
-func RunShim() bool {
+// link, and then does not return. Started as bwv, it returns at once.
+func RunShim() {
 	self, err := os.Executable()
 	if err != nil {
-		return false
+		return
 	}
-	name, ok := shimName(os.Args[0], self)
-	if !ok {
-		return false
+	if name, ok := shimName(os.Args[0], self); ok {
+		exitAs(name, os.Args[1:])
 	}
-	exitAs(name, os.Args[1:])
-	return true
 }
 
 // exitAs runs command as runAs does, and exits with the reason when it cannot.
@@ -162,6 +159,20 @@ func withEnv(environ []string, env map[string]string) []string {
 	return out
 }
 
+// outcome is what link did with one command.
+type outcome int
+
+const (
+	created outcome = iota
+	kept
+	skipped
+	removed
+)
+
+func (o outcome) String() string {
+	return [...]string{"created", "kept", "skipped", "removed"}[o]
+}
+
 // linked is what link did.
 type linked struct {
 	Created, Kept, Removed, Skipped []string
@@ -197,9 +208,9 @@ func link(dir, self string, commands []string) (linked, error) {
 			return r, err
 		}
 		switch outcome {
-		case "created":
+		case created:
 			r.Created = append(r.Created, name)
-		case "kept":
+		case kept:
 			r.Kept = append(r.Kept, name)
 		default:
 			r.Skipped = append(r.Skipped, name)
@@ -215,22 +226,22 @@ func link(dir, self string, commands []string) (linked, error) {
 
 // place puts a link to self at p for command name: created, kept when one is
 // there, or skipped when name is not a valid command or another file is.
-func place(p, self, name string, ours func(string) bool) (string, error) {
+func place(p, self, name string, ours func(string) bool) (outcome, error) {
 	if !bitw.ValidCommand(name) {
-		return "skipped", nil
+		return skipped, nil
 	}
 	switch _, err := os.Lstat(p); {
 	case err == nil && ours(p):
-		return "kept", nil
+		return kept, nil
 	case err == nil:
-		return "skipped", nil
+		return skipped, nil
 	case !errors.Is(err, os.ErrNotExist):
-		return "", fmt.Errorf("cannot inspect %s: %w", p, err)
+		return skipped, fmt.Errorf("cannot inspect %s: %w", p, err)
 	}
 	if err := os.Symlink(self, p); err != nil {
-		return "", fmt.Errorf("cannot link %s: %w", p, err)
+		return skipped, fmt.Errorf("cannot link %s: %w", p, err)
 	}
-	return "created", nil
+	return created, nil
 }
 
 // removeStale removes the links to bwv in dir that are not wanted.
