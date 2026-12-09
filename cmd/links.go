@@ -36,20 +36,12 @@ type linked struct {
 // for a name that is not a valid command; those are skipped.
 func link(dir, self string, commands []string) (linked, error) {
 	var r linked
-	selfInfo, err := os.Stat(self)
+	ours, err := linksTo(self)
 	if err != nil {
-		return r, fmt.Errorf("cannot stat bwv: %w", err)
+		return r, err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return r, fmt.Errorf("cannot create %s: %w", dir, err)
-	}
-
-	ours := func(p string) bool {
-		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-			return false
-		}
-		info, err := os.Stat(p)
-		return err == nil && os.SameFile(info, selfInfo)
 	}
 
 	names := slices.Clone(commands)
@@ -75,6 +67,21 @@ func link(dir, self string, commands []string) (linked, error) {
 	removed, err := removeStale(dir, want, ours)
 	r.Removed = removed
 	return r, err
+}
+
+// linksTo returns whether a path is a link to self.
+func linksTo(self string) (func(string) bool, error) {
+	selfInfo, err := os.Stat(self)
+	if err != nil {
+		return nil, fmt.Errorf("cannot stat bwv: %w", err)
+	}
+	return func(p string) bool {
+		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+		info, err := os.Stat(p)
+		return err == nil && os.SameFile(info, selfInfo)
+	}, nil
 }
 
 // place puts a link to self at p for command name: created, kept when one is
