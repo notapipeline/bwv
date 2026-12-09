@@ -177,33 +177,6 @@ func (c *Client) Raw(ctx context.Context, path string, q Query) (types.SecretRes
 	return response, nil
 }
 
-// Env returns the environment the vault's command fields give command - glab,
-// or glab@work - for running it. It fails, rather than returning part of it,
-// when any of its variables cannot be served; ErrNotFound means no item names
-// command.
-func (c *Client) Env(ctx context.Context, command string) (map[string]string, error) {
-	var env map[string]string
-	if err := c.call(ctx, command, &env, "Env", command); err != nil {
-		return nil, err
-	}
-	return env, nil
-}
-
-// Access lists what the vault's command fields grant, for command or, when it
-// is empty, for every command. Grants never carry values; a grant that cannot
-// be served says why in its Problem.
-func (c *Client) Access(ctx context.Context, command string) ([]types.Grant, error) {
-	var body string
-	if err := c.call(ctx, command, &body, "Access", command); err != nil {
-		return nil, err
-	}
-	var grants []types.Grant
-	if err := json.Unmarshal([]byte(body), &grants); err != nil {
-		return nil, fmt.Errorf("bwv: unexpected response for access to %q: %w", command, err)
-	}
-	return grants, nil
-}
-
 // call invokes method with args, storing its reply in out and retrying for up
 // to Options.Retry while bwv is not on the bus. subject names what was asked
 // for in a not found error.

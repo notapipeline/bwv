@@ -226,16 +226,6 @@ func (s *Daemon) Lookup(path string, q types.Query) (types.SecretResponse, error
 	return types.SecretResponse{Message: s.shapeResponse(ciphers, params)}, nil
 }
 
-// Env returns the environment the vault's command fields give command.
-func (s *Daemon) Env(command string) (map[string]string, error) {
-	return s.Bwv.Env(command)
-}
-
-// Access lists what the vault's command fields grant, without values.
-func (s *Daemon) Access(command string) ([]types.Grant, error) {
-	return s.Bwv.Access(command)
-}
-
 // Serve unlocks the vault and reports ready. The vault stays in memory,
 // reconciled in the background, after it returns.
 func (s *Daemon) Serve(autoload *chan bool) error {

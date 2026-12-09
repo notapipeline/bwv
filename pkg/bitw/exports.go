@@ -18,7 +18,6 @@ package bitw
 import (
 	"errors"
 	"fmt"
-	"log"
 	"regexp"
 	"strings"
 )
@@ -84,32 +83,4 @@ func resolveExport(c *DecryptedCipher, entry string) (variable, value string, er
 		return variable, v, nil
 	}
 	return "", "", fmt.Errorf("export %s: cipher has no value for %q", variable, source)
-}
-
-// value is the cipher's non-empty property or custom field named source.
-func (c *DecryptedCipher) value(source string) (string, bool) {
-	if v, ok := c.Get(source).(string); ok && v != "" {
-		return v, true
-	}
-	if v := c.Fields[source]; v != "" {
-		return v, true
-	}
-	return "", false
-}
-
-// decryptedBodies decrypts every cipher in the vault without its attachments.
-// A cipher whose name cannot be decrypted is logged and left out.
-func (b *Bwv) decryptedBodies() []*DecryptedCipher {
-	var ciphers []*DecryptedCipher
-	for _, item := range b.Secrets.Data.Sync.Secrets {
-		name, err := b.Secrets.DecryptCipherStr(item.Name, item.Key)
-		if err != nil {
-			log.Printf("[ERROR] cannot decrypt name for cipher id=%s: %v", item.ID, err)
-			continue
-		}
-		cipher := NewDecryptedCipher(b)
-		cipher.decryptBody(item, name)
-		ciphers = append(ciphers, cipher)
-	}
-	return ciphers
 }

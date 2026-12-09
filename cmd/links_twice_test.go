@@ -1,0 +1,36 @@
+/*
+ *   Copyright 2026 Martin Proffitt <mproffitt@choclab.net>
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ */
+package cmd
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestLinkTwiceChangesNothing(t *testing.T) {
+	_, self, dir, _, _ := linkFixture(t)
+	commands := []string{"glab", "glab@work"}
+	if _, err := link(dir, self, commands); err != nil {
+		t.Fatalf("link() error = %v", err)
+	}
+	r, err := link(dir, self, commands)
+	if err != nil {
+		t.Fatalf("link() error = %v", err)
+	}
+	if len(r.Created)+len(r.Removed) != 0 || !slices.Equal(r.Kept, commands) {
+		t.Errorf("second run = %+v, want everything kept", r)
+	}
+}

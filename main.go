@@ -30,5 +30,8 @@ func init() {
 }
 
 func main() {
+	// Started through a link made by bwv links, this runs that command and
+	// never returns.
+	cmd.RunShim()
 	cmd.Execute()
 }
