@@ -88,9 +88,9 @@ func TestExportsMapsFieldsToVariables(t *testing.T) {
 		t.Fatalf("Exports() error = %v", err)
 	}
 	want := map[string]string{
-		"GITHUB_TOKEN":        "tok-github",
-		"GH_TOKEN": "tok-github",
-		"GH_PASSWORD":         "pw-github",
+		"GITHUB_TOKEN": "tok-github",
+		"GH_TOKEN":     "tok-github",
+		"GH_PASSWORD":  "pw-github",
 	}
 	if !maps.Equal(env, want) {
 		t.Errorf("Exports() exported %v, want %v", keys(env), keys(want))
