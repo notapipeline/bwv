@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "files": {
+    "@project": {
+      "sloc": 1395,
+      "functions": 64,
+      "cyclomatic": 262,
+      "cognitive": 53,
+      "max_cyclomatic_fn": 8,
+      "max_cognitive_fn": 5,
+      "max_fn_sloc": 22,
+      "mi": 63.09
+    },
+    "eslint.config.ts": {
+      "sloc": 253,
+      "functions": 1,
+      "cyclomatic": 3,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 2,
+      "mi": 33.58
+    },
+    "src/background.ts": {
+      "sloc": 21,
+      "functions": 2,
+      "cyclomatic": 5,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 3,
+      "mi": 85.57
+    },
+    "src/backoff.ts": {
+      "sloc": 14,
+      "functions": 1,
+      "cyclomatic": 4,
+      "cognitive": 1,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 1,
+      "max_fn_sloc": 8,
+      "mi": 97.51
+    },
+    "src/chrome.d.ts": {
+      "sloc": 24,
+      "functions": 0,
+      "cyclomatic": 5,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 0,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 0,
+      "mi": 85.72
+    },
+    "src/clock.ts": {
+      "sloc": 13,
+      "functions": 2,
+      "cyclomatic": 5,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 6,
+      "mi": 99.14
+    },
+    "src/connection.ts": {
+      "sloc": 66,
+      "functions": 5,
+      "cyclomatic": 14,
+      "cognitive": 3,
+      "max_cyclomatic_fn": 4,
+      "max_cognitive_fn": 1,
+      "max_fn_sloc": 19,
+      "mi": 59.92
+    },
+    "src/deadline.ts": {
+      "sloc": 22,
+      "functions": 1,
+      "cyclomatic": 4,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 17,
+      "mi": 86.33
+    },
+    "src/dispatch.ts": {
+      "sloc": 43,
+      "functions": 3,
+      "cyclomatic": 12,
+      "cognitive": 4,
+      "max_cyclomatic_fn": 5,
+      "max_cognitive_fn": 2,
+      "max_fn_sloc": 19,
+      "mi": 69.14
+    },
+    "src/follow.ts": {
+      "sloc": 66,
+      "functions": 9,
+      "cyclomatic": 24,
+      "cognitive": 9,
+      "max_cyclomatic_fn": 8,
+      "max_cognitive_fn": 5,
+      "max_fn_sloc": 19,
+      "mi": 56.02
+    },
+    "src/html-attributes.ts": {
+      "sloc": 41,
+      "functions": 3,
+      "cyclomatic": 11,
+      "cognitive": 7,
+      "max_cyclomatic_fn": 4,
+      "max_cognitive_fn": 3,
+      "max_fn_sloc": 12,
+      "mi": 68.83
+    },
+    "src/meta-refresh.ts": {
+      "sloc": 28,
+      "functions": 3,
+      "cyclomatic": 12,
+      "cognitive": 9,
+      "max_cyclomatic_fn": 4,
+      "max_cognitive_fn": 4,
+      "max_fn_sloc": 10,
+      "mi": 76.82
+    },
+    "src/native.ts": {
+      "sloc": 26,
+      "functions": 2,
+      "cyclomatic": 9,
+      "cognitive": 1,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 1,
+      "max_fn_sloc": 3,
+      "mi": 82.24
+    },
+    "src/protocol.ts": {
+      "sloc": 56,
+      "functions": 6,
+      "cyclomatic": 21,
+      "cognitive": 9,
+      "max_cyclomatic_fn": 6,
+      "max_cognitive_fn": 5,
+      "max_fn_sloc": 16,
+      "mi": 62.12
+    },
+    "src/session.ts": {
+      "sloc": 35,
+      "functions": 3,
+      "cyclomatic": 7,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 11,
+      "mi": 76.43
+    },
+    "src/urls.ts": {
+      "sloc": 8,
+      "functions": 2,
+      "cyclomatic": 4,
+      "cognitive": 1,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 1,
+      "max_fn_sloc": 3,
+      "mi": 106.03
+    },
+    "test/connection-harness.ts": {
+      "sloc": 48,
+      "functions": 5,
+      "cyclomatic": 8,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 3,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 22,
+      "mi": 67.62
+    },
+    "test/connection.test.ts": {
+      "sloc": 34,
+      "functions": 0,
+      "cyclomatic": 5,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 9,
+      "mi": 75.24
+    },
+    "test/dispatch.test.ts": {
+      "sloc": 51,
+      "functions": 1,
+      "cyclomatic": 6,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 16,
+      "mi": 66.22
+    },
+    "test/fake-clock.ts": {
+      "sloc": 30,
+      "functions": 2,
+      "cyclomatic": 13,
+      "cognitive": 2,
+      "max_cyclomatic_fn": 4,
+      "max_cognitive_fn": 2,
+      "max_fn_sloc": 8,
+      "mi": 76.74
+    },
+    "test/fake-native.ts": {
+      "sloc": 53,
+      "functions": 5,
+      "cyclomatic": 14,
+      "cognitive": 2,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 1,
+      "max_fn_sloc": 9,
+      "mi": 64.77
+    },
+    "test/fake-web.ts": {
+      "sloc": 42,
+      "functions": 4,
+      "cyclomatic": 11,
+      "cognitive": 2,
+      "max_cyclomatic_fn": 3,
+      "max_cognitive_fn": 2,
+      "max_fn_sloc": 13,
+      "mi": 69.86
+    },
+    "test/follow-fixtures.ts": {
+      "sloc": 11,
+      "functions": 1,
+      "cyclomatic": 2,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 3,
+      "mi": 100.52
+    },
+    "test/follow-limits.test.ts": {
+      "sloc": 71,
+      "functions": 1,
+      "cyclomatic": 8,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 18,
+      "mi": 57.82
+    },
+    "test/follow-refusals.test.ts": {
+      "sloc": 41,
+      "functions": 0,
+      "cyclomatic": 5,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 10,
+      "mi": 71.99
+    },
+    "test/follow.test.ts": {
+      "sloc": 40,
+      "functions": 0,
+      "cyclomatic": 6,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 13,
+      "mi": 71.77
+    },
+    "test/manifest.test.ts": {
+      "sloc": 45,
+      "functions": 1,
+      "cyclomatic": 11,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 4,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 12,
+      "mi": 66.49
+    },
+    "test/meta-refresh.test.ts": {
+      "sloc": 48,
+      "functions": 1,
+      "cyclomatic": 13,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 6,
+      "mi": 68.28
+    },
+    "test/protocol.test.ts": {
+      "sloc": 70,
+      "functions": 0,
+      "cyclomatic": 6,
+      "cognitive": 1,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 8,
+      "mi": 60.12
+    },
+    "test/reconnect.test.ts": {
+      "sloc": 51,
+      "functions": 0,
+      "cyclomatic": 7,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 2,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 12,
+      "mi": 65.08
+    },
+    "test/urls.test.ts": {
+      "sloc": 34,
+      "functions": 0,
+      "cyclomatic": 6,
+      "cognitive": 2,
+      "max_cyclomatic_fn": 1,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 4,
+      "mi": 78.53
+    },
+    "types/node.d.ts": {
+      "sloc": 10,
+      "functions": 0,
+      "cyclomatic": 1,
+      "cognitive": 0,
+      "max_cyclomatic_fn": 0,
+      "max_cognitive_fn": 0,
+      "max_fn_sloc": 0,
+      "mi": 102.02
+    }
+  }
+}
