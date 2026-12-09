@@ -122,3 +122,27 @@ func TestRunAsDoesNotRepeatTheHandlerDirectory(t *testing.T) {
 		t.Errorf("PATH = %q, want the handler directory once", got)
 	}
 }
+
+// A server without OIDC - one started before it existed - still runs
+// commands, without the sign-in handler.
+func TestRunAsWithAServerThatHasNoOIDC(t *testing.T) {
+	path, _ := oidcFixture(t)
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Skipf("no session bus: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	env := func(string) (map[string]string, *dbus.Error) { return map[string]string{"GITLAB_TOKEN": "tok"}, nil }
+	if err := conn.ExportMethodTable(map[string]any{"Env": env}, session.ObjectPath, session.Interface); err != nil {
+		t.Fatal(err)
+	}
+	routeClient(t, conn.Names()[0])
+	call := stubExec(t)
+
+	if _, err := runAs("glab", nil); err == nil || !strings.Contains(err.Error(), "stubbed") {
+		t.Fatalf("runAs() error = %v, want it to reach exec", err)
+	}
+	if got, _ := envValue(call.envv, "PATH"); got != path || !slices.Contains(call.envv, "GITLAB_TOKEN=tok") {
+		t.Errorf("runAs() against a server without OIDC: PATH %q, want %q and the variables", got, path)
+	}
+}

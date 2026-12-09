@@ -138,9 +138,11 @@ func runAs(name string, args []string) (int, error) {
 // with: its variables, and when command is on the vault's oidc list the
 // sign-in handler first on PATH. A command on that list needs no variables.
 func commandEnv(ctx context.Context, c *bwv.Client, name, command string) (map[string]string, error) {
+	// Without the oidc list - from a server older than it - the command still
+	// runs, and signs in as it would without bwv.
 	signIn, err := c.OIDC(ctx)
 	if err != nil {
-		return nil, err
+		fmt.Fprintf(os.Stderr, "bwv: %s: cannot tell whether it signs in silently: %s\n", command, strings.TrimPrefix(err.Error(), "bwv: "))
 	}
 	isOIDC := slices.Contains(signIn, command)
 
