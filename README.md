@@ -95,8 +95,11 @@ full suite by hand at any time with `pre-commit run --all-files`.
 - `run [--] command[@label] [args...]` Run a command with the variables the
   vault gives it (see [Commands](#commands-1)).
 - `links [--dir DIR]` Link every command the vault names to bwv.
-- `access [command[@label]]` List which commands get which variables, without
-  values.
+- `access [command[@label]]` List which commands get which variables, and
+  which sign in silently, without values.
+- `oidc install [--dir DIR] [--browser chromium|firefox]` Install the native
+  messaging host for the bwv browser extension (see
+  [Silent sign-in](#silent-sign-in)).
 - `path/to/secret[?[field|property]=value` Get the secret at a given path,
   optionally followed by specific properties to read
 
@@ -320,9 +323,9 @@ An item with a `command` field is left out of `--publish-env`, and its
 `environment` file is removed instead of written, so adding the field is the
 whole move from the session environment to the commands that use it.
 
-`bwv links` makes a link to bwv for every command the vault names, by default
-in `$XDG_DATA_HOME/bwv/bin` (`~/.local/share/bwv/bin`), and removes links whose
-command no longer appears. It never touches a file there that is not a link to
+`bwv links` makes a link to bwv for every command the vault's `command` and
+`oidc` fields name, by default in `$XDG_DATA_HOME/bwv/bin`
+(`~/.local/share/bwv/bin`), and removes links whose command no longer appears. It never touches a file there that is not a link to
 bwv. Put the directory first on `PATH` for the whole session, so services and
 non-interactive shells find the links too:
 
@@ -334,8 +337,9 @@ PATH=${XDG_DATA_HOME:-${HOME}/.local/share}/bwv/bin:${PATH}
 Started through a link, bwv asks the server for the command's variables, finds
 the real command on `PATH` by skipping every copy of bwv itself, and replaces
 itself with it. `PATH` is left as it is, so whatever the command starts still
-goes through the links. `bwv run -- glab@work mr list` does the same without a
-link.
+goes through the links; a command on the vault's `oidc` list also gets the
+sign-in handler first on it (see [Silent sign-in](#silent-sign-in)).
+`bwv run -- glab@work mr list` does the same without a link.
 
 `bwv access` lists every command with the variables it gets and the item and
 field each comes from; `bwv access glab@work` lists one command. Grants that
@@ -350,6 +354,62 @@ $ bwv access glab@work
 | glab@work | GITLAB_TOKEN | work | token |         |
 +-----------+--------------+------+-------+---------+
 ```
+
+### Silent sign-in
+
+Tools such as `tsh` sign in by opening the browser on a page that ends on a
+loopback redirect, which means a window, a tab and stolen focus every time a
+session expires. bwv can complete those sign-ins invisibly, in your own
+browser profile, through the bwv browser extension. The full design is in
+[docs/oidc.md](docs/oidc.md).
+
+A field `oidc` on any item lists, comma separated, the commands to do this
+for: `tsh,kubelogin`. The lists of every item are unioned. Name the command
+without an `@label`; `tsh` covers `tsh@work` too. A command on the list runs
+through bwv even when no item gives it variables, so `bwv links` links it.
+
+```
+oidc: tsh,kubelogin
+```
+
+Run through a link or `bwv run`, such a command finds
+`$XDG_DATA_HOME/bwv/oidc` first on `PATH`, where `bwv links` keeps links to
+bwv named `xdg-open`, `x-www-browser` and `www-browser`, and gets
+`BWV_OIDC_COMMAND` naming it. When it opens a sign-in URL - one on a loopback
+host, or with a loopback `redirect_uri` - bwv hands it to `bwv serve` and
+returns at once. Anything else, or a server that cannot take it, goes to the
+real opener, so a sign-in is never lost.
+
+`bwv serve` has the extension follow the sign-in with your browser's cookies,
+and announces it with a quiet notification, "Signed in silently", naming the
+process chain that asked (`tsh ← zsh ← yakuake`). When it cannot - the vault
+is locked, the extension is not connected, or the identity provider wants you
+to sign in, approve or confirm something - a notification says why, with an
+"Open in browser" action. Nothing opens unless you choose it.
+
+Install the extension, then the native messaging host it talks to:
+
+```
+bwv oidc install
+```
+
+This links bwv as `$XDG_DATA_HOME/bwv/bwv-oidc-host` and writes the host
+manifest, which only the bwv extension may use, into the
+`NativeMessagingHosts` directory of your default browser (the `https` handler
+in your `mimeapps.list`). Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
+are known; for anything else, give `--dir` and `--browser chromium|firefox`.
+It writes into your browser's configuration, so it is only ever run by you.
+
+`bwv access` lists oidc commands with `(silent sign-in)` in place of a
+variable, and reports entries that are not valid command names on the item
+that holds them.
+
+Security: same-user processes can already read your tokens and cookies, and
+nothing here defends against them. Only the extension can reach the host;
+only commands on the vault's list get the handler, and locking the vault
+turns it off; only sign-in URLs are ever passed on; the extension never
+clicks anything; every silent sign-in is announced and journalled; query
+strings, which carry codes and state, are never logged.
 
 ### systemd
 
@@ -374,7 +434,14 @@ bwv claims `io.github.notapipeline.Bwv` on the session bus and serves
   `io.github.notapipeline.Bwv.Error.NotFound`; any variable that cannot be
   served fails the whole call with `io.github.notapipeline.Bwv.Error.Failed`.
 - `Access(s command) -> s` returns, as JSON, what the `command` fields grant
-  `command`, or every command when it is empty, without values.
+  `command`, or every command when it is empty, without values, followed by
+  the `oidc` field entries naming it (`"oidc": true`, no variable).
+- `OIDC() -> as` returns the commands the vault's `oidc` fields name; it fails
+  with `io.github.notapipeline.Bwv.Error.Failed` while the vault is not synced.
+- `Login(s url, s caller) -> ()` takes a sign-in URL a command opened, and the
+  process chain that opened it, and returns at once; bwv completes the sign-in
+  through the browser extension, or asks the user. A URL that is not a
+  sign-in is `io.github.notapipeline.Bwv.Error.Failed`.
 - `Generation` (`t`, read only) changes whenever the published environment
   rotates.
 - `SecretsRotated(t generation)` is emitted on each rotation.
@@ -383,6 +450,15 @@ bwv claims `io.github.notapipeline.Bwv` on the session bus and serves
 $ busctl --user call io.github.notapipeline.Bwv /io/github/notapipeline/Bwv \
     io.github.notapipeline.Bwv Get sasasasb example/test 1 username 0 0 false
 ```
+
+The browser extension's native messaging host, while a browser runs it, claims
+`io.github.notapipeline.Bwv.OIDCHost` and serves
+`/io/github/notapipeline/Bwv/OIDCHost` with the interface
+`io.github.notapipeline.Bwv.OIDCHost`:
+
+- `Follow(s url) -> (b ok, s detail)` has the extension follow a sign-in URL
+  in the browser profile. `ok` is whether it signed in; otherwise `detail`
+  says what needs the user, such as `https://github.com/login`.
 
 ## Using bwv from another application
 
@@ -409,6 +485,10 @@ files, err := c.GetAttachments(ctx, "example/test", "id_rsa")
 // the environment the command fields give a command, and the grants behind it
 env, err := c.Env(ctx, "glab@work")
 grants, err := c.Access(ctx, "glab@work")
+
+// the commands that sign in silently, and handing bwv a sign-in to complete
+commands, err := c.OIDC(ctx)
+err = c.Login(ctx, url, "tsh ← zsh")
 ```
 
 The zero `Options` opens a private session bus connection; pass `Conn` to use
