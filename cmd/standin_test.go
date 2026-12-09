@@ -24,15 +24,26 @@ import (
 	"github.com/notapipeline/bwv/v2/pkg/session"
 )
 
-// standInEnv routes the commands' client to a stand-in bwv answering Env.
+// standInEnv routes the commands' client to a stand-in bwv answering Env, and
+// OIDC with no commands.
 func standInEnv(t *testing.T, env func(string) (map[string]string, *dbus.Error)) {
+	t.Helper()
+	standIn(t, env, []string{})
+}
+
+// standIn routes the commands' client to a stand-in bwv answering Env, and
+// OIDC with oidc.
+func standIn(t *testing.T, env func(string) (map[string]string, *dbus.Error), oidc []string) {
 	t.Helper()
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		t.Skipf("no session bus: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if err = conn.ExportMethodTable(map[string]any{"Env": env}, session.ObjectPath, session.Interface); err != nil {
+	if err = conn.ExportMethodTable(map[string]any{
+		"Env":  env,
+		"OIDC": func() ([]string, *dbus.Error) { return oidc, nil },
+	}, session.ObjectPath, session.Interface); err != nil {
 		t.Fatal(err)
 	}
 	orig := newBwvClient

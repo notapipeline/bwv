@@ -35,3 +35,17 @@ func TestPrintGrants(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintGrantsShowsOIDCCommands(t *testing.T) {
+	var b strings.Builder
+	printGrants(&b, []types.Grant{
+		{Command: "tsh", Item: "sign-in", ItemID: "id1", Source: "oidc", OIDC: true},
+		{Command: "../x", Item: "sign-in", ItemID: "id1", Source: "oidc", OIDC: true, Problem: `oidc entry "../x" is not a valid command name`},
+	})
+	out := b.String()
+	for _, want := range []string{"tsh", "(silent sign-in)", "sign-in", "oidc", `oidc entry "../x"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}

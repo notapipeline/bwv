@@ -23,6 +23,7 @@ import (
 	"slices"
 
 	"github.com/notapipeline/bwv/v2/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
 // linked is what link did.
@@ -94,4 +95,10 @@ func place(p, self, name string, ours func(string) bool) (outcome, error) {
 		return skipped, fmt.Errorf("cannot link %s: %w", p, err)
 	}
 	return created, nil
+}
+
+// linkHandlers makes dir the sign-in handler: a link to self for each name
+// tools look a browser opener up by, and nothing else.
+func linkHandlers(dir, self string) (linked, error) {
+	return link(dir, self, oidc.OpenerNames)
 }

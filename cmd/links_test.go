@@ -78,3 +78,17 @@ func TestLinkTouchesOnlyItsOwnLinks(t *testing.T) {
 		t.Errorf("a link was made outside the directory: %v", err)
 	}
 }
+
+func TestLinkHandlersMakesTheOpeners(t *testing.T) {
+	_, self, dir, _, stale := linkFixture(t)
+	r, err := linkHandlers(dir, self)
+	if err != nil {
+		t.Fatalf("linkHandlers() error = %v", err)
+	}
+	if want := []string{"www-browser", "x-www-browser", "xdg-open"}; !slices.Equal(r.Created, want) {
+		t.Errorf("created %q, want %q", r.Created, want)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a stale link to bwv in the handler directory was kept: %v", err)
+	}
+}

@@ -32,7 +32,8 @@ var accessCmd = &cobra.Command{
 	Long: `
 List what the vault's command fields grant: for each command, the variables
 it is given and the item and field each comes from. With a command, only
-that command's. Values are never shown.
+that command's. Values are never shown. A command an item's oidc field names
+for silent sign-in is listed with "(silent sign-in)" in place of a variable.
 
 A grant bwv cannot serve says why under PROBLEM; the command will not run
 until it is fixed.`,
@@ -74,7 +75,11 @@ func printGrants(w io.Writer, grants []types.Grant) {
 	t.SetOutputMirror(w)
 	t.AppendHeader(table.Row{"Command", "Variable", "Item", "Field", "Problem"})
 	for _, g := range grants {
-		t.AppendRow(table.Row{g.Command, g.Variable, g.Item, g.Source, g.Problem})
+		variable := g.Variable
+		if g.OIDC {
+			variable = "(silent sign-in)"
+		}
+		t.AppendRow(table.Row{g.Command, variable, g.Item, g.Source, g.Problem})
 	}
 	t.Render()
 }

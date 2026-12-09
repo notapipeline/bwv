@@ -22,10 +22,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/notapipeline/bwv/v2/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
 // exitCommandNotFound is the shell's exit status for a command it cannot find.
@@ -88,7 +91,7 @@ func runAs(name string, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	env, err := c.Env(context.Background(), name)
+	env, err := commandEnv(context.Background(), c, name, command)
 	if cerr := c.Close(); cerr != nil {
 		log.Printf("could not close the bus connection: %v", cerr)
 	}
@@ -98,4 +101,45 @@ func runAs(name string, args []string) (int, error) {
 
 	err = execve(path, append([]string{command}, args...), withEnv(os.Environ(), env))
 	return 1, fmt.Errorf("cannot run %s: %w", path, err)
+}
+
+// commandEnv is the environment name - command, or command@label - runs
+// with: its variables, and when command is on the vault's oidc list the
+// sign-in handler first on PATH. A command on that list needs no variables.
+func commandEnv(ctx context.Context, c *bwv.Client, name, command string) (map[string]string, error) {
+	signIn, err := c.OIDC(ctx)
+	if err != nil {
+		return nil, err
+	}
+	isOIDC := slices.Contains(signIn, command)
+
+	env, err := c.Env(ctx, name)
+	switch {
+	case isOIDC && errors.Is(err, bwv.ErrNotFound):
+		env = make(map[string]string)
+	case err != nil:
+		return nil, err
+	}
+	if !isOIDC {
+		return env, nil
+	}
+
+	handlers, err := handlerDir()
+	if err != nil {
+		return nil, fmt.Errorf("cannot find the sign-in handler directory: %w", err)
+	}
+	env["PATH"] = withHandlers(handlers, os.Getenv("PATH"))
+	env[oidc.CommandVar] = command
+	return env, nil
+}
+
+// withHandlers is path with handlers first, once.
+func withHandlers(handlers, path string) string {
+	if path == "" {
+		return handlers
+	}
+	if first, _, _ := strings.Cut(path, string(os.PathListSeparator)); first == handlers {
+		return path
+	}
+	return handlers + string(os.PathListSeparator) + path
 }

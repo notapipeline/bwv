@@ -43,12 +43,24 @@ func removeStale(dir string, want map[string]bool, ours func(string) bool) ([]st
 
 // defaultLinkDir is $XDG_DATA_HOME/bwv/bin, or ~/.local/share/bwv/bin.
 func defaultLinkDir() (string, error) {
+	return dataDir("bin")
+}
+
+// handlerDir holds the sign-in handler, the opener links that commands on the
+// vault's oidc list find first on PATH: $XDG_DATA_HOME/bwv/oidc, or
+// ~/.local/share/bwv/oidc.
+func handlerDir() (string, error) {
+	return dataDir("oidc")
+}
+
+// dataDir is $XDG_DATA_HOME/bwv/elem..., or ~/.local/share/bwv/elem....
+func dataDir(elem ...string) (string, error) {
 	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "bwv", "bin"), nil
+		return filepath.Join(append([]string{d, "bwv"}, elem...)...), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".local", "share", "bwv", "bin"), nil
+	return filepath.Join(append([]string{home, ".local", "share", "bwv"}, elem...)...), nil
 }
