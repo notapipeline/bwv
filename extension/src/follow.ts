@@ -1,15 +1,8 @@
 import type { Clock } from "./clock.js";
+import { withDeadline } from "./deadline.js";
 import { metaRefreshTarget } from "./meta-refresh.js";
+import { type Fetcher, MAX_REQUESTS, type Page, Session } from "./session.js";
 import { isLoopback, originAndPath } from "./urls.js";
-
-/** The part of a fetch Response follow reads. */
-export interface FetchResponse {
-  readonly url: string;
-  readonly status: number;
-  readonly text: () => Promise<string>;
-}
-
-export type Fetcher = (url: string, init: RequestInit) => Promise<FetchResponse>;
 
 /** The outcome of a follow, as sent to the host: detail never carries a query string. */
 export interface FollowResult {
@@ -18,44 +11,18 @@ export interface FollowResult {
 }
 
 export const FOLLOW_DEADLINE_MS = 20_000;
-export const MAX_REQUESTS = 4;
 const MS_PER_SECOND = 1_000;
 const FIRST_ERROR_STATUS = 400;
-
-interface Page {
-  readonly url: URL;
-  readonly status: number;
-  readonly body: string;
-}
 
 const success = (url: URL): FollowResult => ({ ok: true, detail: originAndPath(url) });
 const failure = (detail: string): FollowResult => ({ ok: false, detail });
 
-/** Session counts and makes the requests of one follow, all under one abort signal. */
-class Session {
-  readonly #fetcher: Fetcher;
-  readonly #signal: AbortSignal;
-  #made = 0;
-
-  public constructor(fetcher: Fetcher, signal: AbortSignal) {
-    this.#fetcher = fetcher;
-    this.#signal = signal;
-  }
-
-  public get hasRequestsLeft(): boolean {
-    return this.#made < MAX_REQUESTS;
-  }
-
-  public async load(url: URL): Promise<Page> {
-    this.#made += 1;
-    const response = await this.#fetcher(url.href, {
-      credentials: "include",
-      redirect: "follow",
-      cache: "no-store",
-      signal: this.#signal,
-    });
-    const body = await response.text();
-    return { url: new URL(response.url), status: response.status, body };
+/** guarded turns a failed request into a result naming only the URL's origin and path. */
+async function guarded(url: URL, step: () => Promise<FollowResult>): Promise<FollowResult> {
+  try {
+    return await step();
+  } catch {
+    return failure(`request to ${originAndPath(url)} failed`);
   }
 }
 
@@ -68,19 +35,7 @@ async function complete(callback: URL, session: Session): Promise<FollowResult> 
   return failure(`${originAndPath(callback)} answered HTTP ${String(page.status)}`);
 }
 
-/** guarded turns a failed request into a result naming only the URL's origin and path. */
-async function guarded(url: URL, step: () => Promise<FollowResult>): Promise<FollowResult> {
-  try {
-    return await step();
-  } catch {
-    return failure(`request to ${originAndPath(url)} failed`);
-  }
-}
-
-/**
- * refreshTarget is where page's meta refresh may take follow: to a loopback
- * callback, or to another page of the same origin. Anywhere else is refused.
- */
+/** refreshTarget is where page's meta refresh may lead: loopback or the same origin, else nowhere. */
 function refreshTarget(page: Page): URL | undefined {
   const target = metaRefreshTarget(page.body, page.url);
   if (target === undefined || isLoopback(target) || target.origin === page.url.origin) {
@@ -117,19 +72,14 @@ async function settle(page: Page, start: URL, session: Session): Promise<FollowR
  * It never rejects: every failure is a not-ok result.
  */
 export async function follow(start: URL, fetcher: Fetcher, clock: Clock): Promise<FollowResult> {
-  const controller = new AbortController();
-  const session = new Session(fetcher, controller.signal);
-  let cancel = (): void => undefined;
-  const deadline = new Promise<FollowResult>((resolve) => {
-    cancel = clock.schedule(() => {
-      controller.abort();
-      resolve(failure(`timed out after ${String(FOLLOW_DEADLINE_MS / MS_PER_SECOND)} s`));
-    }, FOLLOW_DEADLINE_MS);
-  });
-  const walk = guarded(start, async () => await settle(await session.load(start), start, session));
-  try {
-    return await Promise.race([walk, deadline]);
-  } finally {
-    cancel();
-  }
+  const walk = async (signal: AbortSignal): Promise<FollowResult> => {
+    const session = new Session(fetcher, signal);
+    return await guarded(
+      start,
+      async () => await settle(await session.load(start), start, session),
+    );
+  };
+  const expired = (): FollowResult =>
+    failure(`timed out after ${String(FOLLOW_DEADLINE_MS / MS_PER_SECOND)} s`);
+  return await withDeadline(clock, { ms: FOLLOW_DEADLINE_MS, expired }, walk);
 }

@@ -3,7 +3,8 @@
 
 import { systemClock } from "./clock.js";
 import { HostConnection } from "./connection.js";
-import { type Fetcher, type FollowResult, follow } from "./follow.js";
+import { type FollowResult, follow } from "./follow.js";
+import type { Fetcher } from "./session.js";
 
 // fetch must be called with the global as its receiver, so it is wrapped rather than passed.
 const fetchWithProfile: Fetcher = async (url, init) => await fetch(url, init);

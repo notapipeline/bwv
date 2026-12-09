@@ -86,11 +86,16 @@ need only 112.
 
 - `manifest.json`: one manifest for both browser families.
 - `src/background.ts`: the entry point, wiring the browser to the rest.
-- `src/connection.ts`: the native messaging port, its messages and reconnects.
+- `src/connection.ts`: the native messaging port, hello and reconnects.
+- `src/backoff.ts`: the reconnect delays.
+- `src/dispatch.ts`: answering the host's messages.
+- `src/native.ts`: the runtime and port interfaces the connection uses.
 - `src/protocol.ts`: message shapes and validation.
 - `src/follow.ts`: following a login URL to its loopback callback.
-- `src/meta-refresh.ts`: finding a meta refresh target without a DOM parser,
-  which service workers do not have.
+- `src/session.ts`: the requests of one follow, counted.
+- `src/deadline.ts`: the 20 s limit on a follow.
+- `src/meta-refresh.ts` and `src/html-attributes.ts`: finding a meta refresh
+  target without a DOM parser, which service workers do not have.
 - `src/urls.ts`: the loopback test and the loggable form of a URL.
 - `src/chrome.d.ts`: types for the few browser APIs used, instead of a
   dependency on `@types/chrome`.
