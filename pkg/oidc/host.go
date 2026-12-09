@@ -49,11 +49,14 @@ type result struct {
 // on out, as follow messages, and their results back from Serve.
 type Host struct {
 	logf func(format string, args ...any)
+	gone chan struct{}
 
-	mu      sync.Mutex
+	// wmu keeps messages on out whole; mu guards pending, apart from it so a
+	// browser slow to read never holds up results.
+	wmu     sync.Mutex
 	out     io.Writer
+	mu      sync.Mutex
 	pending map[string]chan result
-	gone    chan struct{}
 }
 
 // NewHost returns a host writing its messages, and nothing else, to out - the
@@ -122,8 +125,10 @@ func (h *Host) Follow(ctx context.Context, url string) (bool, string, error) {
 	)
 	h.mu.Lock()
 	h.pending[id] = ch
-	err := writeMessage(h.out, followMessage{Type: "follow", ID: id, URL: url})
 	h.mu.Unlock()
+	h.wmu.Lock()
+	err := writeMessage(h.out, followMessage{Type: "follow", ID: id, URL: url})
+	h.wmu.Unlock()
 	if err != nil {
 		h.forget(id)
 		return false, "", fmt.Errorf("could not write to the browser: %w", err)
