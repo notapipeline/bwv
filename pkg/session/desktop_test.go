@@ -102,6 +102,16 @@ func TestBusDesktopNotify(t *testing.T) {
 	}
 }
 
+func TestBusDesktopEscapesTheBody(t *testing.T) {
+	d, notifys, _, _ := standInDesktop(t)
+	if _, err := d.Notify(notice{summary: "Sign-in needs you", body: `<a href="x">tsh</a> & co`}); err != nil {
+		t.Fatal(err)
+	}
+	if c := <-notifys; c.body != `&lt;a href="x"&gt;tsh&lt;/a&gt; &amp; co` {
+		t.Errorf("body sent as %q; a process name must not become markup", c.body)
+	}
+}
+
 func TestBusDesktopCloseAndOpen(t *testing.T) {
 	d, _, closes, opens := standInDesktop(t)
 	if err := d.Close(7); err != nil {

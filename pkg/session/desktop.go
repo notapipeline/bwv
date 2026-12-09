@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/v2/pkg/oidc"
@@ -48,6 +49,10 @@ type notice struct {
 	actions []string
 }
 
+// bodyEscaper keeps a body - which names processes, and so can hold anything
+// - from being read as markup by servers that support it.
+var bodyEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
 // busDesktop reaches the notification server and the desktop portal on the
 // session bus.
 type busDesktop struct {
@@ -73,7 +78,7 @@ func (d busDesktop) Notify(n notice) (uint32, error) {
 	}
 	var id uint32
 	err := d.notifications.Call(notificationsInterface+".Notify", 0,
-		"bwv", uint32(0), "", n.summary, n.body, actions, hints, n.expire).Store(&id)
+		"bwv", uint32(0), "", n.summary, bodyEscaper.Replace(n.body), actions, hints, n.expire).Store(&id)
 	return id, err
 }
 
