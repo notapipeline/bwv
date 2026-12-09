@@ -90,7 +90,7 @@ var serveCmd = &cobra.Command{
 	(password, username, ...) or a custom field. One source may feed several
 	variables:
 
-	  GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
+	  GITHUB_TOKEN:full-access-token,GH_TOKEN:full-access-token
 
 	An item that also has a field "command" is left out: its values go only to
 	the commands it names (see bwv links), and its environment file is removed

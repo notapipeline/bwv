@@ -264,7 +264,7 @@ a comma separated list of `VARIABLE:source` pairs, where a source is a property
 variables.
 
 ```
-GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token
+GITHUB_TOKEN:full-access-token,GH_TOKEN:full-access-token
 ```
 
 `BWV_GENERATION` and `BWV_EXPORTS` (the exported variable names, comma

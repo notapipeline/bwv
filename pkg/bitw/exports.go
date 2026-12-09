@@ -24,7 +24,7 @@ import (
 
 // ExportField names the cipher field mapping vault values to session
 // environment variables, as a comma separated list of VARIABLE:source pairs,
-// e.g. "GITHUB_TOKEN:full-access-token,OPSCTL_GITHUB_TOKEN:full-access-token".
+// e.g. "GITHUB_TOKEN:full-access-token,GH_TOKEN:full-access-token".
 // A source is a cipher property (password, username, ...) or a custom field.
 const ExportField = "export"
 

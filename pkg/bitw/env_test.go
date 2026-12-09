@@ -69,16 +69,16 @@ func TestEnvExplicitEntryOverridesOnlyItsVariable(t *testing.T) {
 
 func TestEnvGathersEveryItemNamingTheCommand(t *testing.T) {
 	b := vault(t,
-		item(t, id1, "github", map[string]string{"token": "tok-gh", "export": "GITHUB_TOKEN:token", "command": "opsctl"}),
-		item(t, id2, "slack", map[string]string{"token": "tok-slack", "export": "SLACK_TOKEN:token", "command": "opsctl"}),
+		item(t, id1, "github", map[string]string{"token": "tok-gh", "export": "GITHUB_TOKEN:token", "command": "deploytool"}),
+		item(t, id2, "slack", map[string]string{"token": "tok-slack", "export": "SLACK_TOKEN:token", "command": "deploytool"}),
 		item(t, id3, "other", map[string]string{"token": "tok-other", "export": "OTHER:token", "command": "glab"}),
 	)
 
-	env, err := b.Env("opsctl")
+	env, err := b.Env("deploytool")
 	if err != nil {
-		t.Fatalf("Env(opsctl) error = %v", err)
+		t.Fatalf("Env(deploytool) error = %v", err)
 	}
 	if want := map[string]string{"GITHUB_TOKEN": "tok-gh", "SLACK_TOKEN": "tok-slack"}; !maps.Equal(env, want) {
-		t.Errorf("Env(opsctl) = %v, want %v", keys(env), keys(want))
+		t.Errorf("Env(deploytool) = %v, want %v", keys(env), keys(want))
 	}
 }

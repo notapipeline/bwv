@@ -73,7 +73,7 @@ func TestExportsMapsFieldsToVariables(t *testing.T) {
 		&types.Login{Password: encrypt(t, b, "pw-github")},
 		map[string]string{
 			"full-access-token": "tok-github",
-			"export":            "GITHUB_TOKEN:full-access-token, OPSCTL_GITHUB_TOKEN:full-access-token,GH_PASSWORD:password",
+			"export":            "GITHUB_TOKEN:full-access-token, GH_TOKEN:full-access-token,GH_PASSWORD:password",
 		})
 	github.Attachments = []types.Attachment{{ID: "a1", FileName: &attachment}}
 
@@ -89,7 +89,7 @@ func TestExportsMapsFieldsToVariables(t *testing.T) {
 	}
 	want := map[string]string{
 		"GITHUB_TOKEN":        "tok-github",
-		"OPSCTL_GITHUB_TOKEN": "tok-github",
+		"GH_TOKEN": "tok-github",
 		"GH_PASSWORD":         "pw-github",
 	}
 	if !maps.Equal(env, want) {
