@@ -52,3 +52,18 @@ func TestShimName(t *testing.T) {
 		}
 	}
 }
+
+func TestShimKind(t *testing.T) {
+	for name, want := range map[string]shimKind{
+		"glab":          commandShim,
+		"tsh@work":      commandShim,
+		"xdg-open":      openerShim,
+		"x-www-browser": openerShim,
+		"www-browser":   openerShim,
+		"bwv-oidc-host": hostShim,
+	} {
+		if got := kindOf(name); got != want {
+			t.Errorf("kindOf(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

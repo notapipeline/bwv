@@ -48,16 +48,47 @@ func shimName(argv0, self string) (string, bool) {
 	return name, true
 }
 
-// RunShim runs the command bwv was started as, when it was started through a
-// link, and then does not return. Started as bwv, it returns at once.
+// shimKind is what bwv started through a link is.
+type shimKind int
+
+const (
+	// commandShim runs the command it is named after.
+	commandShim shimKind = iota
+	// openerShim is the browser opener of a command on the oidc list.
+	openerShim
+	// hostShim is the browser extension's native messaging host.
+	hostShim
+)
+
+// kindOf is what bwv started as name is.
+func kindOf(name string) shimKind {
+	switch {
+	case slices.Contains(oidc.OpenerNames, name):
+		return openerShim
+	case name == oidc.HostLinkName:
+		return hostShim
+	}
+	return commandShim
+}
+
+// RunShim runs what bwv was started as through a link - a command, a browser
+// opener or the native messaging host - and then does not return. Started as
+// bwv, it returns at once.
 func RunShim() {
 	self, err := os.Executable()
 	if err != nil {
 		return
 	}
-	if name, ok := shimName(os.Args[0], self); ok {
-		exitAs(name, os.Args[1:])
+	name, ok := shimName(os.Args[0], self)
+	if !ok {
+		return
 	}
+	run := map[shimKind]func(string, []string){
+		commandShim: exitAs,
+		openerShim:  exitOpen,
+		hostShim:    exitHost,
+	}[kindOf(name)]
+	run(name, os.Args[1:])
 }
 
 // exitAs runs command as runAs does, and exits with the reason when it cannot.
