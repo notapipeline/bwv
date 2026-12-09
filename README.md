@@ -543,3 +543,10 @@ than the whole item when none of the requested names exist on it, and
 `ErrMultipleItems` when the path matched more than one item - use `Get` for
 wildcards - and `ErrNotFound` when nothing matched. `Raw` is available for the server's own response shapes, which is
 what the `bwv` command itself renders.
+
+## Silent sign-in browser extension
+
+`extension/` holds the browser extension that completes OIDC sign-ins for the
+commands in the vault's `oidc` list without opening a window. See
+[extension/README.md](extension/README.md) for building it and loading it into
+Brave or Firefox.
