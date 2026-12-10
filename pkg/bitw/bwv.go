@@ -343,24 +343,31 @@ func (b *Bwv) Setup() (*Bwv, error) {
 	return b, nil
 }
 
+// reconcile syncs every RECONCILE.
 func (b *Bwv) reconcile(auth chan bool) {
 	for {
 		<-time.After(RECONCILE)
-		if b.reconcilePaused.Load() {
-			continue
-		}
+		b.periodicSync(auth)
+	}
+}
 
-		log.Println("Syncing...")
-		if err := b.Sync(); err != nil {
-			log.Println(err)
-			// In rare occurrences, the bitwarden servers may be
-			// unavailable during the re-auth process. If this
-			// happens, the re-auth process should sleep for the
-			// next hour and try again whilst this process runs
-			// more frequently
-			if errors.Is(err, transport.ErrUnauthorized{}) {
-				auth <- true
-			}
+// periodicSync is one turn of the reconcile loop: a sync, and with it the
+// OnSync hooks, unless re-authentication has paused the loop.
+func (b *Bwv) periodicSync(auth chan bool) {
+	if b.reconcilePaused.Load() {
+		return
+	}
+
+	log.Println("Syncing...")
+	if err := b.Sync(); err != nil {
+		log.Println(err)
+		// In rare occurrences, the bitwarden servers may be
+		// unavailable during the re-auth process. If this
+		// happens, the re-auth process should sleep for the
+		// next hour and try again whilst this process runs
+		// more frequently
+		if errors.Is(err, transport.ErrUnauthorized{}) {
+			auth <- true
 		}
 	}
 }

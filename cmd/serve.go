@@ -97,7 +97,8 @@ var serveCmd = &cobra.Command{
 	the commands it names (see bwv links), and its environment file is removed
 	rather than written.
 
-	After every sync, the first included, the command links are brought in
+	After every sync - the first, the one every five minutes and the hourly
+	re-authentication - and on SIGHUP, the command links are brought in
 	step with the vault exactly as bwv links does: a link for each command
 	the vault names, and nothing else in $XDG_DATA_HOME/bwv/bin. A sync that
 	names no command changes nothing there. What changed is logged; a
@@ -130,7 +131,7 @@ var serveCmd = &cobra.Command{
 			fatal("could not connect to the session bus: %q", err)
 		}
 
-		keepLinks(server.Bwv)
+		relink := keepLinks(server.Bwv)
 
 		// Only once the vault is unlocked is bwv put on the bus where clients
 		// find it, with the session environment already published.
@@ -165,6 +166,9 @@ var serveCmd = &cobra.Command{
 				s := <-signals
 				switch s {
 				case syscall.SIGHUP:
+					// SIGHUP does not sync, so the links are brought in step
+					// with the vault as last synced.
+					go relink()
 					if autoload == nil {
 						log.Println("received SIGHUP, but --autoload is off: nothing to reload")
 						continue
@@ -196,20 +200,21 @@ var serveCmd = &cobra.Command{
 }
 
 // keepLinks keeps the command links in step with the vault, as bwv links
-// does, after every sync, the first included. It cannot stop the server:
-// what goes wrong is logged.
-func keepLinks(b *bitw.Bwv) {
+// does, after every sync, the first included, and returns the reconciliation
+// to run on demand. It cannot stop the server: what goes wrong is logged.
+func keepLinks(b *bitw.Bwv) func() {
 	self, err := os.Executable()
 	if err != nil {
 		log.Printf("[ERROR] links will not follow the vault: cannot find bwv itself: %v", err)
-		return
+		return func() {}
 	}
 	r, err := links.NewReconciler(self, func() ([]types.Grant, error) { return b.Access("") }, log.Printf)
 	if err != nil {
 		log.Printf("[ERROR] links will not follow the vault: %v", err)
-		return
+		return func() {}
 	}
 	b.OnSync(r.Reconcile)
+	return r.Reconcile
 }
 
 func init() {

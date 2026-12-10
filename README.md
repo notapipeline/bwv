@@ -334,7 +334,8 @@ whole move from the session environment to the commands that use it.
 `bwv serve` keeps a link to bwv for every command the vault's `command` and
 `oidc` fields name in `$XDG_DATA_HOME/bwv/bin` (`~/.local/share/bwv/bin`),
 and removes links whose command no longer appears. It does this after every
-vault sync, the first included, so adding a `command` field is all it takes
+vault sync (at start, every five minutes and on each hourly
+re-authentication) and on `SIGHUP`, so adding a `command` field is all it takes
 for the command's link to appear. Only changes are logged, one line each sync;
 a failure is logged and never stops the server or fails the sync. A sync that
 names no command, or a vault that is not synced, changes nothing in the

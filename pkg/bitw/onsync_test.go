@@ -44,3 +44,36 @@ func TestOnSyncRunsEveryHook(t *testing.T) {
 		t.Errorf("hooks run = %q, want %q", ran, want)
 	}
 }
+
+// TestPeriodicSyncRunsTheHooks covers the sync the reconcile loop makes every
+// RECONCILE: the hooks, the command links among them, run after it too.
+func TestPeriodicSyncRunsTheHooks(t *testing.T) {
+	withClient(t, &transport.MockHttpClient{Responses: []transport.MockHttpResponse{
+		{Code: 200, Body: []byte(`{"Profile":{"Key":"` + testUserKey + `"}}`)},
+	}})
+
+	b := newTestBwv(t)
+	b.lr = &types.LoginResponse{}
+	ran := 0
+	b.OnSync(func() { ran++ })
+
+	b.periodicSync(make(chan bool, 1))
+	if ran != 1 {
+		t.Errorf("hooks ran %d times after a periodic sync, want 1", ran)
+	}
+}
+
+// A paused loop, while re-authentication syncs, neither syncs nor runs the
+// hooks.
+func TestPeriodicSyncWhilePausedDoesNothing(t *testing.T) {
+	b := newTestBwv(t)
+	b.lr = &types.LoginResponse{}
+	ran := 0
+	b.OnSync(func() { ran++ })
+	b.reconcilePaused.Store(true)
+
+	b.periodicSync(make(chan bool, 1))
+	if ran != 0 {
+		t.Errorf("hooks ran %d times while paused, want 0", ran)
+	}
+}
