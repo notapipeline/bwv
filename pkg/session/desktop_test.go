@@ -87,7 +87,7 @@ func TestBusDesktopNotify(t *testing.T) {
 	if c.app != "bwv" || c.summary != "Signed in silently" || c.body != caller || c.expire != 5000 || len(c.actions) != 0 {
 		t.Errorf("Notify sent %+v", c)
 	}
-	for hint, want := range map[string]any{"urgency": urgencyLow, "transient": true, "suppress-sound": true} {
+	for hint, want := range map[string]any{"urgency": urgencyLow, "transient": true, "suppress-sound": true, "desktop-entry": DesktopEntry} {
 		if v, ok := c.hints[hint]; !ok || v.Value() != want {
 			t.Errorf("hint %s = %v, want %v", hint, v, want)
 		}
@@ -97,7 +97,8 @@ func TestBusDesktopNotify(t *testing.T) {
 		t.Fatal(err)
 	}
 	c = <-notifys
-	if _, ok := c.hints["transient"]; ok || c.hints["urgency"].Value() != urgencyNormal || !slices.Equal(c.actions, []string{openAction, "Open in browser"}) {
+	if _, ok := c.hints["transient"]; ok || c.hints["urgency"].Value() != urgencyNormal || c.hints["desktop-entry"].Value() != "bwv" ||
+		!slices.Equal(c.actions, []string{openAction, "Open in browser"}) {
 		t.Errorf("Notify sent %+v", c)
 	}
 }

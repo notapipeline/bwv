@@ -35,6 +35,12 @@ const (
 
 	urgencyLow    byte = 0
 	urgencyNormal byte = 1
+
+	// DesktopEntry names bwv.desktop, which every notification names in its
+	// desktop-entry hint. A notification server can then file notifications
+	// under bwv: Plasma keeps them in its history only for an application
+	// whose desktop entry it can find.
+	DesktopEntry = "bwv"
 )
 
 // notice is a desktop notification; id is set once it is shown.
@@ -68,6 +74,7 @@ func (d busDesktop) Notify(n notice) (uint32, error) {
 	hints := map[string]dbus.Variant{
 		"urgency":        dbus.MakeVariant(n.urgency),
 		"suppress-sound": dbus.MakeVariant(true),
+		"desktop-entry":  dbus.MakeVariant(DesktopEntry),
 	}
 	if n.transient {
 		hints["transient"] = dbus.MakeVariant(true)

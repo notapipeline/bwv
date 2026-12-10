@@ -164,7 +164,7 @@ func TestInstallOIDCLinksTheHandlers(t *testing.T) {
 	data := filepath.Join(root, "data", "bwv")
 	handlers := filepath.Join(data, "oidc")
 
-	r, err := installOIDC(filepath.Join(root, "hosts"), chromium, self, data)
+	r, err := installOIDC(filepath.Join(root, "hosts"), chromium, self, data, filepath.Join(root, "applications"))
 	if err != nil {
 		t.Fatalf("installOIDC() error = %v", err)
 	}
@@ -181,7 +181,7 @@ func TestInstallOIDCLinksTheHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, handlers, "www-browser", "#!/bin/sh\n")
-	if r, err = installOIDC(filepath.Join(root, "hosts"), chromium, self, data); err != nil {
+	if r, err = installOIDC(filepath.Join(root, "hosts"), chromium, self, data, filepath.Join(root, "applications")); err != nil {
 		t.Fatalf("installOIDC() run 2 error = %v", err)
 	}
 	if !slices.Equal(r.handlers.Kept, []string{"x-www-browser", "xdg-open"}) || !slices.Equal(r.handlers.Skipped, []string{"www-browser"}) {
@@ -189,6 +189,98 @@ func TestInstallOIDCLinksTheHandlers(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(handlers, "www-browser")); err != nil || string(b) != "#!/bin/sh\n" {
 		t.Errorf("www-browser = %q, %v; a file that is not a link to bwv must be left alone", b, err)
+	}
+}
+
+func TestInstallOIDCWritesTheDesktopEntry(t *testing.T) {
+	root := t.TempDir()
+	self := executable(t, filepath.Join(root, "my bin"), "bwv")
+	data := filepath.Join(root, "data", "bwv")
+	applications := filepath.Join(root, "applications")
+	entry := filepath.Join(applications, "bwv.desktop")
+	install := func() oidcInstalled {
+		t.Helper()
+		r, err := installOIDC(filepath.Join(root, "hosts"), chromium, self, data, applications)
+		if err != nil {
+			t.Fatalf("installOIDC() error = %v", err)
+		}
+		if r.desktopEntry != entry {
+			t.Errorf("desktop entry reported as %q, want %q", r.desktopEntry, entry)
+		}
+		return r
+	}
+
+	if r := install(); r.desktopEntryDid != created {
+		t.Errorf("desktop entry %v, want created", r.desktopEntryDid)
+	}
+	b, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"[Desktop Entry]", "Type=Application", "Name=bwv", "Exec=\"" + self + "\"",
+		"Icon=dialog-password", "NoDisplay=true", "Terminal=false", "X-Bwv-Generated=true",
+	} {
+		if !slices.Contains(strings.Split(string(b), "\n"), line) {
+			t.Errorf("bwv.desktop lacks %q:\n%s", line, b)
+		}
+	}
+	if !strings.HasPrefix(string(b), "[Desktop Entry]\n") || !strings.Contains(string(b), "\nComment=") {
+		t.Errorf("bwv.desktop = %s; want a [Desktop Entry] group with a Comment", b)
+	}
+
+	if r := install(); r.desktopEntryDid != kept {
+		t.Errorf("desktop entry %v on a second run, want kept", r.desktopEntryDid)
+	}
+
+	write(t, applications, "bwv.desktop", "[Desktop Entry]\nExec=/old/bwv\nX-Bwv-Generated=true\n")
+	if r := install(); r.desktopEntryDid != updated {
+		t.Errorf("desktop entry %v over one bwv wrote, want updated", r.desktopEntryDid)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != string(b) {
+		t.Errorf("bwv.desktop = %q, %v; want it rewritten", got, err)
+	}
+
+	foreign := "[Desktop Entry]\nType=Application\nName=Mine\nExec=/opt/mine\n"
+	write(t, applications, "bwv.desktop", foreign)
+	if r := install(); r.desktopEntryDid != skipped {
+		t.Errorf("desktop entry %v over one bwv did not write, want skipped", r.desktopEntryDid)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != foreign {
+		t.Errorf("bwv.desktop = %q, %v; one bwv did not write must be left alone", got, err)
+	}
+
+	mine := filepath.Join(root, "mine.desktop")
+	write(t, root, "mine.desktop", "[Desktop Entry]\nX-Bwv-Generated=true\n")
+	if err := os.Remove(entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, entry); err != nil {
+		t.Fatal(err)
+	}
+	if r := install(); r.desktopEntryDid != skipped {
+		t.Errorf("desktop entry %v over a link, want skipped", r.desktopEntryDid)
+	}
+	if got, err := os.ReadFile(mine); err != nil || string(got) != "[Desktop Entry]\nX-Bwv-Generated=true\n" {
+		t.Errorf("the link's target = %q, %v; want it untouched", got, err)
+	}
+}
+
+func TestDesktopExec(t *testing.T) {
+	for path, want := range map[string]string{
+		"/usr/bin/bwv":         "/usr/bin/bwv",
+		"/opt/my bwv/bwv":      `"/opt/my bwv/bwv"`,
+		"/opt/100%/bwv":        "/opt/100%%/bwv",
+		"/opt/a$b/bwv":         `"/opt/a\\$b/bwv"`,
+		`/opt/back\slash/bwv`:  `"/opt/back\\\\slash/bwv"`,
+		"/opt/q\"uote 50%/bwv": `"/opt/q\\"uote 50%%/bwv"`,
+	} {
+		if got, err := desktopExec(path); err != nil || got != want {
+			t.Errorf("desktopExec(%q) = %q, %v; want %q", path, got, err, want)
+		}
+	}
+	if _, err := desktopExec("/opt/new\nline/bwv"); err == nil {
+		t.Error("desktopExec() of a path with a newline returned no error")
 	}
 }
 

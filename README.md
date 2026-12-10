@@ -407,7 +407,12 @@ manifest, which only the bwv extension may use, into the
 in your `mimeapps.list`). It also (re)creates the sign-in handler links in
 `$XDG_DATA_HOME/bwv/oidc`, never replacing a file there that is not a link to
 bwv. Until they exist, an oidc command runs as it would without bwv, with a
-warning naming `bwv oidc install`. Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
+warning naming `bwv oidc install`. Last, it writes
+`$XDG_DATA_HOME/applications/bwv.desktop`, hidden from menus, which every bwv
+notification names, so desktops such as Plasma keep "Sign-in needs you" in
+their history after the popup goes. bwv rewrites that file only when it
+carries `X-Bwv-Generated=true`, the mark of one bwv wrote; any other is left
+alone, and reported. Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
 are known; for anything else, give `--dir` and `--browser chromium|firefox`.
 It writes into your browser's configuration, so it is only ever run by you.
 

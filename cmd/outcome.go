@@ -23,8 +23,9 @@ const (
 	kept
 	skipped
 	removed
+	updated
 )
 
 func (o outcome) String() string {
-	return [...]string{"created", "kept", "skipped", "removed"}[o]
+	return [...]string{"created", "kept", "skipped", "removed", "updated"}[o]
 }

@@ -53,6 +53,11 @@ bwv as xdg-open, x-www-browser and www-browser, as bwv links does. A file
 there that is not a link to bwv is never touched: it is skipped, and
 reported.
 
+Write $XDG_DATA_HOME/applications/bwv.desktop, hidden from menus, which
+bwv's notifications name so the desktop keeps them in its history. bwv marks
+the file it writes with X-Bwv-Generated=true and rewrites only a file so
+marked; any other bwv.desktop is skipped, and reported.
+
 --dir writes the manifest elsewhere; --browser (chromium or firefox) says
 which form of manifest to write when bwv cannot tell from the default
 browser.`,
@@ -62,7 +67,8 @@ browser.`,
 		if err != nil {
 			fatal("cannot find the home directory: %v", err)
 		}
-		dir, family, err := installTarget(hostsDir, hostBrowser, xdgFromEnv(home), home)
+		x := xdgFromEnv(home)
+		dir, family, err := installTarget(hostsDir, hostBrowser, x, home)
 		if err != nil {
 			fatal("%v", err)
 		}
@@ -74,12 +80,17 @@ browser.`,
 		if err != nil {
 			fatal("cannot find the bwv data directory: %v", err)
 		}
-		r, err := installOIDC(dir, family, self, data)
+		r, err := installOIDC(dir, family, self, data, filepath.Join(x.dataHome, "applications"))
 		if r.manifest != "" {
 			fmt.Printf("installed %s (%s) for %s\n", r.manifest, family, filepath.Join(data, oidc.HostLinkName))
 		}
 		reportLinked(r.handlers, err)
-		if len(r.handlers.Skipped) > 0 {
+		if r.desktopEntryDid == skipped {
+			fmt.Fprintf(os.Stderr, "skipped %s: bwv did not write it, so it is left alone; notifications may not stay in the desktop's history\n", r.desktopEntry)
+		} else {
+			fmt.Printf("%s %s\n", r.desktopEntryDid, r.desktopEntry)
+		}
+		if len(r.handlers.Skipped) > 0 || r.desktopEntryDid == skipped {
 			os.Exit(1)
 		}
 	},

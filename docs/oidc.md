@@ -112,8 +112,12 @@ Two methods on `io.github.notapipeline.Bwv`:
   notification. A journal line records each fallback, again without the
   query.
 
-Notifications go through `org.freedesktop.Notifications`. Nothing is run as a
-separate process.
+Notifications go through `org.freedesktop.Notifications`. Every one carries
+the hint `desktop-entry` = `bwv`, naming the `bwv.desktop` that `bwv oidc
+install` writes. Plasma keeps a notification in its history only when it can
+resolve that hint to an installed desktop file: one it cannot falls into its
+`@other` group, which is not kept in history, so "Open in browser" would
+vanish with the popup. Nothing is run as a separate process.
 
 ### 5. The native messaging host (bwv started as `bwv-oidc-host`)
 
@@ -173,6 +177,17 @@ It also (re)creates the handler links `xdg-open`, `x-www-browser` and
 `www-browser` in `$XDG_DATA_HOME/bwv/oidc`, as `bwv links` does, and reports
 each as created or kept. A file there that is not a link to bwv is never
 replaced: it is reported as skipped, and the command exits 1.
+
+It writes `$XDG_DATA_HOME/applications/bwv.desktop` (default
+`~/.local/share/applications/bwv.desktop`): `Type=Application`, `Name=bwv`, a
+`Comment`, `Exec=` the absolute path of bwv (the one the host link points to,
+quoted as the Desktop Entry Specification requires), `Icon=dialog-password`,
+`NoDisplay=true`, `Terminal=false` and `X-Bwv-Generated=true`. `NoDisplay`
+keeps it out of menus; the desktop still resolves it for notifications. The
+marker key decides ownership: bwv writes the file when there is none, keeps it
+when it is already what bwv would write, and rewrites it only when it carries
+`X-Bwv-Generated=true`. Any other `bwv.desktop`, or one that is not a regular
+file, is never replaced: it is reported as skipped, and the command exits 1.
 
 It writes outside the repository and the vault: it is a user action, never run
 implicitly.
