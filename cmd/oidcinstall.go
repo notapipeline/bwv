@@ -308,3 +308,23 @@ func installHost(dir string, family browserFamily, self, link string) (string, e
 	}
 	return manifest, nil
 }
+
+// oidcInstalled is what bwv oidc install did.
+type oidcInstalled struct {
+	manifest string
+	handlers linked
+}
+
+// installOIDC installs silent sign-in for bwv at self, with data the bwv data
+// directory: the native messaging host, its manifest in hostsDir in family's
+// form, and the sign-in handler links.
+func installOIDC(hostsDir string, family browserFamily, self, data string) (oidcInstalled, error) {
+	var r oidcInstalled
+	manifest, err := installHost(hostsDir, family, self, filepath.Join(data, oidc.HostLinkName))
+	if err != nil {
+		return r, err
+	}
+	r.manifest = manifest
+	r.handlers, err = linkHandlers(filepath.Join(data, "oidc"), self)
+	return r, err
+}

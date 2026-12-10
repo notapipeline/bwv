@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -154,6 +155,40 @@ func TestInstallHost(t *testing.T) {
 	write(t, root, "data/bwv/other/bwv-oidc-host", "#!/bin/sh\n")
 	if _, err := installHost(dir, chromium, self, filepath.Join(root, "data", "bwv", "other", "bwv-oidc-host")); err == nil {
 		t.Error("installHost() over a file that is not a link to bwv returned no error")
+	}
+}
+
+func TestInstallOIDCLinksTheHandlers(t *testing.T) {
+	root := t.TempDir()
+	self := executable(t, filepath.Join(root, "usr", "bin"), "bwv")
+	data := filepath.Join(root, "data", "bwv")
+	handlers := filepath.Join(data, "oidc")
+
+	r, err := installOIDC(filepath.Join(root, "hosts"), chromium, self, data)
+	if err != nil {
+		t.Fatalf("installOIDC() error = %v", err)
+	}
+	if !slices.Equal(r.handlers.Created, []string{"www-browser", "x-www-browser", "xdg-open"}) {
+		t.Errorf("installOIDC() created handlers %v, want all three", r.handlers.Created)
+	}
+	for _, name := range []string{"xdg-open", "x-www-browser", "www-browser"} {
+		if target, err := os.Readlink(filepath.Join(handlers, name)); err != nil || target != self {
+			t.Errorf("%s links to %q, %v; want bwv", name, target, err)
+		}
+	}
+
+	if err := os.Remove(filepath.Join(handlers, "www-browser")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, handlers, "www-browser", "#!/bin/sh\n")
+	if r, err = installOIDC(filepath.Join(root, "hosts"), chromium, self, data); err != nil {
+		t.Fatalf("installOIDC() run 2 error = %v", err)
+	}
+	if !slices.Equal(r.handlers.Kept, []string{"x-www-browser", "xdg-open"}) || !slices.Equal(r.handlers.Skipped, []string{"www-browser"}) {
+		t.Errorf("installOIDC() run 2 handlers = %+v; want two kept, and the file in the way skipped", r.handlers)
+	}
+	if b, err := os.ReadFile(filepath.Join(handlers, "www-browser")); err != nil || string(b) != "#!/bin/sh\n" {
+		t.Errorf("www-browser = %q, %v; a file that is not a link to bwv must be left alone", b, err)
 	}
 }
 

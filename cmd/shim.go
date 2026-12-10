@@ -122,7 +122,7 @@ func runAs(name string, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	env, err := commandEnv(context.Background(), c, name, command)
+	env, err := commandEnv(context.Background(), c, name, command, self)
 	if cerr := c.Close(); cerr != nil {
 		log.Printf("could not close the bus connection: %v", cerr)
 	}
@@ -136,8 +136,10 @@ func runAs(name string, args []string) (int, error) {
 
 // commandEnv is the environment name - command, or command@label - runs
 // with: its variables, and when command is on the vault's oidc list the
-// sign-in handler first on PATH. A command on that list needs no variables.
-func commandEnv(ctx context.Context, c *bwv.Client, name, command string) (map[string]string, error) {
+// sign-in handler, links to self, first on PATH. A command on that list needs
+// no variables. Without the handler installed it signs in as it would without
+// bwv, with a warning.
+func commandEnv(ctx context.Context, c *bwv.Client, name, command, self string) (map[string]string, error) {
 	// Without the oidc list - from a server older than it - the command still
 	// runs, and signs in as it would without bwv.
 	signIn, err := c.OIDC(ctx)
@@ -160,6 +162,14 @@ func commandEnv(ctx context.Context, c *bwv.Client, name, command string) (map[s
 	handlers, err := handlerDir()
 	if err != nil {
 		return nil, fmt.Errorf("cannot find the sign-in handler directory: %w", err)
+	}
+	ours, err := linksTo(self)
+	if err != nil {
+		return nil, err
+	}
+	if !ours(filepath.Join(handlers, "xdg-open")) {
+		fmt.Fprintf(os.Stderr, "bwv: %s: the sign-in handler is not installed in %s, so it signs in as it would without bwv; run bwv oidc install\n", command, handlers)
+		return env, nil
 	}
 	env["PATH"] = withHandlers(handlers, os.Getenv("PATH"))
 	env[oidc.CommandVar] = command

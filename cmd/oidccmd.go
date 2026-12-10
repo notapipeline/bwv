@@ -48,6 +48,11 @@ host manifest naming it, io.github.notapipeline.bwv.json, into the
 NativeMessagingHosts directory of your default browser: the https handler of
 your mimeapps.list. Only the bwv extension may start the host.
 
+Make the sign-in handler directory, $XDG_DATA_HOME/bwv/oidc, hold links to
+bwv as xdg-open, x-www-browser and www-browser, as bwv links does. A file
+there that is not a link to bwv is never touched: it is skipped, and
+reported.
+
 --dir writes the manifest elsewhere; --browser (chromium or firefox) says
 which form of manifest to write when bwv cannot tell from the default
 browser.`,
@@ -69,12 +74,14 @@ browser.`,
 		if err != nil {
 			fatal("cannot find the bwv data directory: %v", err)
 		}
-		link := filepath.Join(data, oidc.HostLinkName)
-		manifest, err := installHost(dir, family, self, link)
-		if err != nil {
-			fatal("%v", err)
+		r, err := installOIDC(dir, family, self, data)
+		if r.manifest != "" {
+			fmt.Printf("installed %s (%s) for %s\n", r.manifest, family, filepath.Join(data, oidc.HostLinkName))
 		}
-		fmt.Printf("installed %s (%s) for %s\n", manifest, family, link)
+		reportLinked(r.handlers, err)
+		if len(r.handlers.Skipped) > 0 {
+			os.Exit(1)
+		}
 	},
 }
 

@@ -380,8 +380,9 @@ oidc: tsh,kubelogin
 ```
 
 Run through a link or `bwv run`, such a command finds
-`$XDG_DATA_HOME/bwv/oidc` first on `PATH`, where `bwv links` keeps links to
-bwv named `xdg-open`, `x-www-browser` and `www-browser`, and gets
+`$XDG_DATA_HOME/bwv/oidc` first on `PATH`, where `bwv oidc install` and
+`bwv links` keep links to bwv named `xdg-open`, `x-www-browser` and
+`www-browser`, and gets
 `BWV_OIDC_COMMAND` naming it. When it opens a sign-in URL - one on a loopback
 host, or with a loopback `redirect_uri` - bwv hands it to `bwv serve` and
 returns at once. Anything else, or a server that cannot take it, goes to the
@@ -403,7 +404,10 @@ bwv oidc install
 This links bwv as `$XDG_DATA_HOME/bwv/bwv-oidc-host` and writes the host
 manifest, which only the bwv extension may use, into the
 `NativeMessagingHosts` directory of your default browser (the `https` handler
-in your `mimeapps.list`). Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
+in your `mimeapps.list`). It also (re)creates the sign-in handler links in
+`$XDG_DATA_HOME/bwv/oidc`, never replacing a file there that is not a link to
+bwv. Until they exist, an oidc command runs as it would without bwv, with a
+warning naming `bwv oidc install`. Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
 are known; for anything else, give `--dir` and `--browser chromium|firefox`.
 It writes into your browser's configuration, so it is only ever run by you.
 
