@@ -1,24 +1,8 @@
 {
-  "manifest_version": 3,
-  "name": "bwv OIDC",
-  "version": "0.1.0",
-  "description": "Completes OIDC logins started by commands run through bwv, silently, in this browser profile.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyi88uIdYyAEUVG80IciTG4rcp+9Y4Jy0CRw4QxmIRXGsyGfa4LsJCGT7RK9RIzZYlyw4ZcDkS+XI1RaUGailsIJgqqcrEoMoxnfPTC4HvNlMr0HGRKajL2oZvt53Y3i7N8POK3FUeqkbV/xpqJ6anmGq4KLSqAs4UjyjHqjsq7CwDS9aebm2BqOsAwvT0TLKVaaT8BHldx46WXBTVWR6NIQqfpbTfne7iNxQeivZlU/gg54OZZ3A1fqE1rNzPfNX5rdnLug7miqYCuynHU2ViiqGRCsSElXtfOhIuSFGcXGkBbfRjXYo4w64k2skpSGD2JdjTQ3rcxxxJLGpeFWyrQIDAQAB",
   "minimum_chrome_version": "121",
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"],
     "type": "module"
-  },
-  "permissions": ["nativeMessaging"],
-  "host_permissions": ["<all_urls>"],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "bwv-oidc@notapipeline",
-      "strict_min_version": "128.0",
-      "data_collection_permissions": {
-        "required": ["none"]
-      }
-    }
   }
 }

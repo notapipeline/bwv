@@ -10,7 +10,7 @@
   },
   "scripts": {
     "clean": "rm -rf dist build",
-    "build": "npm run clean && tsc -p tsconfig.build.json && cp manifest.json dist/manifest.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/build.ts",
     "test": "tsc -p tsconfig.json && node --test \"build/test/**/*.test.js\"",
     "lint": "eslint --flag unstable_native_nodejs_ts_config --max-warnings 0 --report-unused-disable-directives-severity error --report-unused-inline-configs error .",
     "format": "prettier --write .",

@@ -549,4 +549,6 @@ what the `bwv` command itself renders.
 `extension/` holds the browser extension that completes OIDC sign-ins for the
 commands in the vault's `oidc` list without opening a window. See
 [extension/README.md](extension/README.md) for building it and loading it into
-Brave or Firefox.
+Brave or Firefox. `npm run build` in `extension/` writes one directory per
+browser: load `extension/dist/chromium` unpacked in Brave or another Chromium
+browser, and `extension/dist/firefox` as a temporary add-on in Firefox.

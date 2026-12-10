@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "bwv OIDC",
+  "version": "0.1.0",
+  "description": "Completes OIDC logins started by commands run through bwv, silently, in this browser profile.",
+  "permissions": ["nativeMessaging"],
+  "host_permissions": ["<all_urls>"]
+}

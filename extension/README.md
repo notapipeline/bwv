@@ -42,10 +42,15 @@ npm ci
 npm run build
 ```
 
-`npm run build` writes the loadable extension to `extension/dist/`: the
-compiled modules and a copy of `manifest.json`. `dist/` is not committed; it is
-built output, like `bwv` itself. Rebuild and reload the extension after
-changing the source.
+`npm run build` writes one loadable extension per browser family:
+`extension/dist/chromium/` and `extension/dist/firefox/`. Each holds the same
+compiled modules and a `manifest.json` with only the keys that browser reads,
+so neither warns about keys meant for the other. `scripts/build.ts` builds
+each manifest from the shared fields in `manifest/base.json` and the browser's
+own in `manifest/chromium.json` or `manifest/firefox.json`; a key it does not
+expect, a browser file that redefines a shared field, or a missing key fails
+the build. `dist/` is not committed; it is built output, like `bwv` itself.
+Rebuild and reload the extension after changing the source.
 
 `npm run check` runs everything the gate runs: build, type check, tests, ESLint
 and Prettier.
@@ -58,33 +63,34 @@ extension has something to connect to.
 ### Brave (and other Chromium browsers)
 
 1. Open `brave://extensions` and switch on **Developer mode**.
-2. **Load unpacked** and choose `extension/dist`.
+2. **Load unpacked** and choose `extension/dist/chromium`.
 3. The extension's ID is `dblojiiidgkdmkiocedegkaldlcldbfi`. It comes from the
-   public `key` in `manifest.json`, so it is the same on every machine and from
-   any path, and it is the ID the host's manifest allows.
+   public `key` in `manifest/chromium.json`, so it is the same on every machine
+   and from any path, and it is the ID the host's manifest allows.
 
-Chromium 121 or later is required: earlier versions reject `background.scripts`
-in a Manifest V3 extension, which is there for Firefox.
+The manifest asks for Chromium 121 or later.
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. **Load Temporary Add-on…** and choose `extension/dist/manifest.json`.
+2. **Load Temporary Add-on…** and choose `extension/dist/firefox/manifest.json`.
 
 The add-on's ID is `bwv-oidc@notapipeline`, which the host's manifest allows.
 A temporary add-on is removed when Firefox restarts. Keeping it needs a signed
 build, which is not provided yet.
 
-Firefox 128 or later is required. Firefox 121 is the first to accept a
-`background.service_worker` key next to `background.scripts` (it uses the
-scripts), 127 is the first to grant a Manifest V3 extension its host
-permissions at install rather than leaving them for you to switch on, and 128
-is the extended-support release that includes both. Module background scripts
-need only 112.
+Firefox 128 or later is required. Firefox 127 is the first to grant a
+Manifest V3 extension its host permissions at install rather than leaving them
+for you to switch on, and 128 is the extended-support release that includes
+it. Module background scripts need only 112.
 
 ## Layout
 
-- `manifest.json`: one manifest for both browser families.
+- `manifest/base.json`: the manifest fields both browser families share.
+- `manifest/chromium.json` and `manifest/firefox.json`: each family's own keys.
+- `scripts/manifest.ts`: which key each browser gets, and the checks that fail
+  the build.
+- `scripts/build.ts`: lays out `dist/chromium/` and `dist/firefox/`.
 - `src/background.ts`: the entry point, wiring the browser to the rest.
 - `src/connection.ts`: the native messaging port, hello and reconnects.
 - `src/backoff.ts`: the reconnect delays.

@@ -237,8 +237,11 @@ implicitly.
 
 ### 7. The extension (`extension/`)
 
-MV3, Chromium and Firefox from one source. Permissions: `nativeMessaging`;
-`host_permissions: ["<all_urls>"]`. No `tabs`, no UI, no content scripts.
+MV3, Chromium and Firefox from one source. The build writes one loadable
+directory per browser, `extension/dist/chromium` and `extension/dist/firefox`,
+each with a manifest holding only the keys that browser reads. Permissions:
+`nativeMessaging`; `host_permissions: ["<all_urls>"]`. No `tabs`, no UI, no
+content scripts.
 
 - On start (`runtime.onStartup`, `runtime.onInstalled` and worker load) it
   connects to the native host `io.github.notapipeline.bwv` and sends `hello`;
@@ -260,7 +263,7 @@ MV3, Chromium and Firefox from one source. Permissions: `nativeMessaging`;
    `https://github.com/login`), so the notification says what needs the user.
 
 It never opens a tab or window, and never logs a query string. The Chromium
-ID is fixed by the public `key` in the extension manifest:
+ID is fixed by the public `key` in the Chromium manifest:
 `dblojiiidgkdmkiocedegkaldlcldbfi`. The Firefox id is `bwv-oidc@notapipeline`.
 
 ## Security model
