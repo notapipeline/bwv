@@ -24,6 +24,7 @@ import (
 	"github.com/awnumar/memguard"
 	"github.com/godbus/dbus/v5"
 	"github.com/notapipeline/bwv/v2/pkg/bitw"
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/session"
 	"github.com/notapipeline/bwv/v2/pkg/types"
 	"github.com/notapipeline/bwv/v2/pkg/unix"
@@ -96,6 +97,12 @@ var serveCmd = &cobra.Command{
 	the commands it names (see bwv links), and its environment file is removed
 	rather than written.
 
+	After every sync, the first included, the command links are brought in
+	step with the vault exactly as bwv links does: a link for each command
+	the vault names, and nothing else in $XDG_DATA_HOME/bwv/bin. A sync that
+	names no command changes nothing there. What changed is logged; a
+	failure is logged and never stops the server.
+
 	On every sync, a changed value is published again, the Generation property
 	of io.github.notapipeline.Bwv on the session bus is bumped, a
 	SecretsRotated signal emitted and --secrets-target restarted with
@@ -122,6 +129,8 @@ var serveCmd = &cobra.Command{
 		if err != nil {
 			fatal("could not connect to the session bus: %q", err)
 		}
+
+		keepLinks(server.Bwv)
 
 		// Only once the vault is unlocked is bwv put on the bus where clients
 		// find it, with the session environment already published.
@@ -184,6 +193,23 @@ var serveCmd = &cobra.Command{
 		}
 		select {}
 	},
+}
+
+// keepLinks keeps the command links in step with the vault, as bwv links
+// does, after every sync, the first included. It cannot stop the server:
+// what goes wrong is logged.
+func keepLinks(b *bitw.Bwv) {
+	self, err := os.Executable()
+	if err != nil {
+		log.Printf("[ERROR] links will not follow the vault: cannot find bwv itself: %v", err)
+		return
+	}
+	r, err := links.NewReconciler(self, func() ([]types.Grant, error) { return b.Access("") }, log.Printf)
+	if err != nil {
+		log.Printf("[ERROR] links will not follow the vault: %v", err)
+		return
+	}
+	b.OnSync(r.Reconcile)
 }
 
 func init() {

@@ -13,7 +13,7 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-package cmd
+package links
 
 import (
 	"slices"
@@ -23,12 +23,12 @@ import (
 func TestLinkTwiceChangesNothing(t *testing.T) {
 	_, self, dir, _, _ := linkFixture(t)
 	commands := []string{"glab", "glab@work"}
-	if _, err := link(dir, self, commands); err != nil {
-		t.Fatalf("link() error = %v", err)
+	if _, err := Link(dir, self, commands); err != nil {
+		t.Fatalf("Link() error = %v", err)
 	}
-	r, err := link(dir, self, commands)
+	r, err := Link(dir, self, commands)
 	if err != nil {
-		t.Fatalf("link() error = %v", err)
+		t.Fatalf("Link() error = %v", err)
 	}
 	if len(r.Created)+len(r.Removed) != 0 || !slices.Equal(r.Kept, commands) {
 		t.Errorf("second run = %+v, want everything kept", r)

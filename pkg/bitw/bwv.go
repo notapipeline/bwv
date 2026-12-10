@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -67,8 +68,9 @@ type Bwv struct {
 	// desynced whenever an extra auth signal fired.
 	reconcilePaused atomic.Bool
 
-	// onSync runs after every successful sync.
-	onSync atomic.Pointer[func()]
+	// onSync runs after every successful sync, in the order added.
+	onSyncMu sync.Mutex
+	onSync   []func()
 }
 
 // NewBwv creates a new Bwv object
@@ -95,10 +97,12 @@ func (b *Bwv) SetAutoload(c *chan bool) {
 	b.autoload = c
 }
 
-// OnSync sets a function to run after every successful sync, from whichever
-// goroutine ran it.
+// OnSync adds a function to run after every successful sync, from whichever
+// goroutine ran it, after those added before it.
 func (b *Bwv) OnSync(f func()) {
-	b.onSync.Store(&f)
+	b.onSyncMu.Lock()
+	defer b.onSyncMu.Unlock()
+	b.onSync = append(b.onSync, f)
 }
 
 // SetRegion allows the regional endpoints to be set for API calls
@@ -201,8 +205,11 @@ func (b *Bwv) Sync() (err error) {
 	}
 
 	log.Println("Sync complete")
-	if f := b.onSync.Load(); f != nil {
-		(*f)()
+	b.onSyncMu.Lock()
+	hooks := slices.Clone(b.onSync)
+	b.onSyncMu.Unlock()
+	for _, f := range hooks {
+		f()
 	}
 	return
 }

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
@@ -94,7 +95,7 @@ func execOpener(name string, args []string) (int, error) {
 	if err != nil {
 		return 1, fmt.Errorf("cannot find bwv itself: %w", err)
 	}
-	handlers, err := handlerDir()
+	handlers, err := links.HandlerDir()
 	if err != nil {
 		return 1, fmt.Errorf("cannot find the sign-in handler directory: %w", err)
 	}

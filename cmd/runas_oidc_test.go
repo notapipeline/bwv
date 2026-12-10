@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/session"
 )
 
@@ -45,7 +46,7 @@ func oidcFixture(t *testing.T) (path, handlers string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := linkHandlers(handlers, self); err != nil {
+	if _, err := links.Handlers(handlers, self); err != nil {
 		t.Fatal(err)
 	}
 	return path, handlers

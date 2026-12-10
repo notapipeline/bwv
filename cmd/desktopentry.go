@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/session"
 )
 
@@ -33,39 +34,39 @@ const desktopEntryMarker = "X-Bwv-Generated=true"
 // applications, so notification servers can find the application bwv's
 // notifications name. It returns the entry's path and what it did: an entry
 // that is not a file bwv wrote is never replaced, and is skipped.
-func installDesktopEntry(applications, self string) (string, outcome, error) {
+func installDesktopEntry(applications, self string) (string, links.Outcome, error) {
 	p := filepath.Join(applications, session.DesktopEntry+".desktop")
 	want, err := desktopEntry(self)
 	if err != nil {
-		return p, skipped, err
+		return p, links.Skipped, err
 	}
 
-	did := created
+	did := links.Created
 	switch fi, err := os.Lstat(p); {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
-		return p, skipped, fmt.Errorf("cannot inspect %s: %w", p, err)
+		return p, links.Skipped, fmt.Errorf("cannot inspect %s: %w", p, err)
 	case !fi.Mode().IsRegular():
-		return p, skipped, nil
+		return p, links.Skipped, nil
 	default:
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return p, skipped, fmt.Errorf("cannot read %s: %w", p, err)
+			return p, links.Skipped, fmt.Errorf("cannot read %s: %w", p, err)
 		}
 		if string(b) == want {
-			return p, kept, nil
+			return p, links.Kept, nil
 		}
 		if !slices.Contains(strings.Split(string(b), "\n"), desktopEntryMarker) {
-			return p, skipped, nil
+			return p, links.Skipped, nil
 		}
-		did = updated
+		did = links.Updated
 	}
 
 	if err := os.MkdirAll(applications, 0o755); err != nil {
-		return p, skipped, fmt.Errorf("cannot create %s: %w", applications, err)
+		return p, links.Skipped, fmt.Errorf("cannot create %s: %w", applications, err)
 	}
 	if err := os.WriteFile(p, []byte(want), 0o644); err != nil {
-		return p, skipped, fmt.Errorf("cannot write %s: %w", p, err)
+		return p, links.Skipped, fmt.Errorf("cannot write %s: %w", p, err)
 	}
 	return p, did, nil
 }

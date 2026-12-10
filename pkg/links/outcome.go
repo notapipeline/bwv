@@ -13,19 +13,21 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-package cmd
+// Package links keeps directories of links to bwv: the link directory, one
+// link per command the vault names, and the sign-in handler directory.
+package links
 
-// outcome is what link did with one command.
-type outcome int
+// Outcome is what was done with one file.
+type Outcome int
 
 const (
-	created outcome = iota
-	kept
-	skipped
-	removed
-	updated
+	Created Outcome = iota
+	Kept
+	Skipped
+	Removed
+	Updated
 )
 
-func (o outcome) String() string {
+func (o Outcome) String() string {
 	return [...]string{"created", "kept", "skipped", "removed", "updated"}[o]
 }

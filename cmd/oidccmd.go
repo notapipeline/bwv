@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/oidc"
 	"github.com/spf13/cobra"
 )
@@ -76,7 +77,7 @@ browser.`,
 		if err != nil {
 			fatal("cannot find bwv itself: %v", err)
 		}
-		data, err := dataDir()
+		data, err := links.DataDir()
 		if err != nil {
 			fatal("cannot find the bwv data directory: %v", err)
 		}
@@ -85,12 +86,12 @@ browser.`,
 			fmt.Printf("installed %s (%s) for %s\n", r.manifest, family, filepath.Join(data, oidc.HostLinkName))
 		}
 		reportLinked(r.handlers, err)
-		if r.desktopEntryDid == skipped {
+		if r.desktopEntryDid == links.Skipped {
 			fmt.Fprintf(os.Stderr, "skipped %s: bwv did not write it, so it is left alone; notifications may not stay in the desktop's history\n", r.desktopEntry)
 		} else {
 			fmt.Printf("%s %s\n", r.desktopEntryDid, r.desktopEntry)
 		}
-		if len(r.handlers.Skipped) > 0 || r.desktopEntryDid == skipped {
+		if len(r.handlers.Skipped) > 0 || r.desktopEntryDid == links.Skipped {
 			os.Exit(1)
 		}
 	},

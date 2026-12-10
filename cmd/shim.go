@@ -28,6 +28,7 @@ import (
 
 	"github.com/notapipeline/bwv/v2/pkg/bitw"
 	"github.com/notapipeline/bwv/v2/pkg/bwv"
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
@@ -159,11 +160,11 @@ func commandEnv(ctx context.Context, c *bwv.Client, name, command, self string) 
 		return env, nil
 	}
 
-	handlers, err := handlerDir()
+	handlers, err := links.HandlerDir()
 	if err != nil {
 		return nil, fmt.Errorf("cannot find the sign-in handler directory: %w", err)
 	}
-	ours, err := linksTo(self)
+	ours, err := links.Ours(self)
 	if err != nil {
 		return nil, err
 	}

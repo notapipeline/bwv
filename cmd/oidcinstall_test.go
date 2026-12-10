@@ -22,6 +22,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/notapipeline/bwv/v2/pkg/links"
 )
 
 // write puts content at root/rel.
@@ -210,7 +212,7 @@ func TestInstallOIDCWritesTheDesktopEntry(t *testing.T) {
 		return r
 	}
 
-	if r := install(); r.desktopEntryDid != created {
+	if r := install(); r.desktopEntryDid != links.Created {
 		t.Errorf("desktop entry %v, want created", r.desktopEntryDid)
 	}
 	b, err := os.ReadFile(entry)
@@ -229,12 +231,12 @@ func TestInstallOIDCWritesTheDesktopEntry(t *testing.T) {
 		t.Errorf("bwv.desktop = %s; want a [Desktop Entry] group with a Comment", b)
 	}
 
-	if r := install(); r.desktopEntryDid != kept {
+	if r := install(); r.desktopEntryDid != links.Kept {
 		t.Errorf("desktop entry %v on a second run, want kept", r.desktopEntryDid)
 	}
 
 	write(t, applications, "bwv.desktop", "[Desktop Entry]\nExec=/old/bwv\nX-Bwv-Generated=true\n")
-	if r := install(); r.desktopEntryDid != updated {
+	if r := install(); r.desktopEntryDid != links.Updated {
 		t.Errorf("desktop entry %v over one bwv wrote, want updated", r.desktopEntryDid)
 	}
 	if got, err := os.ReadFile(entry); err != nil || string(got) != string(b) {
@@ -243,7 +245,7 @@ func TestInstallOIDCWritesTheDesktopEntry(t *testing.T) {
 
 	foreign := "[Desktop Entry]\nType=Application\nName=Mine\nExec=/opt/mine\n"
 	write(t, applications, "bwv.desktop", foreign)
-	if r := install(); r.desktopEntryDid != skipped {
+	if r := install(); r.desktopEntryDid != links.Skipped {
 		t.Errorf("desktop entry %v over one bwv did not write, want skipped", r.desktopEntryDid)
 	}
 	if got, err := os.ReadFile(entry); err != nil || string(got) != foreign {
@@ -258,7 +260,7 @@ func TestInstallOIDCWritesTheDesktopEntry(t *testing.T) {
 	if err := os.Symlink(mine, entry); err != nil {
 		t.Fatal(err)
 	}
-	if r := install(); r.desktopEntryDid != skipped {
+	if r := install(); r.desktopEntryDid != links.Skipped {
 		t.Errorf("desktop entry %v over a link, want skipped", r.desktopEntryDid)
 	}
 	if got, err := os.ReadFile(mine); err != nil || string(got) != "[Desktop Entry]\nX-Bwv-Generated=true\n" {

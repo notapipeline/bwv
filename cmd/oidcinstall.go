@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
@@ -281,17 +282,17 @@ func installHost(dir string, family browserFamily, self, link string) (string, e
 	if err != nil {
 		return "", err
 	}
-	ours, err := linksTo(self)
+	ours, err := links.Ours(self)
 	if err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		return "", fmt.Errorf("cannot create %s: %w", filepath.Dir(link), err)
 	}
-	switch o, err := place(link, self, filepath.Base(link), ours); {
+	switch o, err := links.Place(link, self, filepath.Base(link), ours); {
 	case err != nil:
 		return "", err
-	case o == skipped:
+	case o == links.Skipped:
 		return "", fmt.Errorf("%s is in the way: it is not a link to bwv", link)
 	}
 
@@ -312,9 +313,9 @@ func installHost(dir string, family browserFamily, self, link string) (string, e
 // oidcInstalled is what bwv oidc install did.
 type oidcInstalled struct {
 	manifest        string
-	handlers        linked
+	handlers        links.Result
 	desktopEntry    string
-	desktopEntryDid outcome
+	desktopEntryDid links.Outcome
 }
 
 // installOIDC installs silent sign-in for bwv at self, with data the bwv data
@@ -327,7 +328,7 @@ func installOIDC(hostsDir string, family browserFamily, self, data, applications
 		return r, err
 	}
 	r.manifest = manifest
-	if r.handlers, err = linkHandlers(filepath.Join(data, "oidc"), self); err != nil {
+	if r.handlers, err = links.Handlers(filepath.Join(data, "oidc"), self); err != nil {
 		return r, err
 	}
 	r.desktopEntry, r.desktopEntryDid, err = installDesktopEntry(applications, self)

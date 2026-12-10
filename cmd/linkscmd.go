@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/notapipeline/bwv/v2/pkg/types"
+	"github.com/notapipeline/bwv/v2/pkg/links"
 	"github.com/spf13/cobra"
 )
 
@@ -38,13 +38,20 @@ PATH. Put the directory first on PATH, for example in
 ~/.config/environment.d/, and each command then runs through bwv with its
 variables.
 
-A file in the directory that is not a link to bwv is never touched: the
-command it would have been is skipped, and reported.`,
+bwv serve does the same after every vault sync, so this is only needed for a
+directory given with --dir, or to see what it does.
+
+bwv's own link directory, $XDG_DATA_HOME/bwv/bin, holds nothing but bwv's
+links: any other file, link or directory in it is removed, and reported.
+bwv refuses to clear it if it is a link, or does not resolve to a bwv/bin
+directory. A directory given with --dir may be shared: a file there that is
+not a link to bwv is never touched, and the command it would have been is
+skipped, and reported.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		var err error
 		if linkDir == "" {
-			if linkDir, err = defaultLinkDir(); err != nil {
+			if linkDir, err = links.DefaultDir(); err != nil {
 				fatal("cannot find the link directory: %v", err)
 			}
 		}
@@ -54,34 +61,20 @@ command it would have been is skipped, and reported.`,
 		}
 		grants := access("")
 
-		r := reportLinked(link(linkDir, self, linkedCommands(grants)))
-		handlers, err := handlerDir()
+		r := reportLinked(links.Link(linkDir, self, links.Commands(grants)))
+		handlers, err := links.HandlerDir()
 		if err != nil {
 			fatal("cannot find the sign-in handler directory: %v", err)
 		}
-		h := reportLinked(linkHandlers(handlers, self))
+		h := reportLinked(links.Handlers(handlers, self))
 		if len(r.Skipped)+len(h.Skipped) > 0 {
 			os.Exit(1)
 		}
 	},
 }
 
-// linkedCommands are the commands grants name. An oidc entry bwv cannot use
-// names no command, and an oidc-connector entry never does; bwv access
-// reports both.
-func linkedCommands(grants []types.Grant) []string {
-	var commands []string
-	for _, g := range grants {
-		if g.Rule != "" || (g.OIDC && g.Problem != "") {
-			continue
-		}
-		commands = append(commands, g.Command)
-	}
-	return commands
-}
-
 // reportLinked prints what link did, and exits on its error.
-func reportLinked(r linked, err error) linked {
+func reportLinked(r links.Result, err error) links.Result {
 	printLinked(r)
 	for _, name := range r.Skipped {
 		fmt.Fprintf(os.Stderr, "skipped %s: not a valid command name, or a file that is not a link to bwv is in the way\n", name)
@@ -93,11 +86,11 @@ func reportLinked(r linked, err error) linked {
 }
 
 // printLinked reports what bwv links did, one line per command.
-func printLinked(r linked) {
+func printLinked(r links.Result) {
 	for _, l := range []struct {
-		did   outcome
+		did   links.Outcome
 		names []string
-	}{{created, r.Created}, {removed, r.Removed}, {kept, r.Kept}} {
+	}{{links.Created, r.Created}, {links.Removed, r.Removed}, {links.Kept, r.Kept}} {
 		for _, name := range l.names {
 			fmt.Printf("%s %s\n", l.did, name)
 		}

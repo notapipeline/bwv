@@ -87,8 +87,9 @@ handler, with a warning on stderr: it signs in as it would without bwv. The
 same holds when the handler directory has no `xdg-open` link to bwv: the
 command runs without the handler directory on `PATH` or `BWV_OIDC_COMMAND`,
 and one warning on stderr names `bwv oidc install`. The shim never writes the
-handler itself. `bwv oidc install` and `bwv links` (re)create the handler
-links; `bwv links` also links every oidc command into the link directory. `bwv access` lists oidc commands with `(silent sign-in)` in
+handler itself. `bwv oidc install`, `bwv links` and `bwv serve`, after every
+vault sync, (re)create the handler links; `bwv links` and `bwv serve` also
+link every oidc command into the link directory. `bwv access` lists oidc commands with `(silent sign-in)` in
 place of a variable and `oidc` as the field. After the commands, and only
 when no command is given, it lists the `oidc-connector` entries in vault
 order, each as written in place of a command, with `(Dex connector)` in place
@@ -217,7 +218,8 @@ Snap) cannot start bwv and are not supported. A file in the link's place that
 is not a link to bwv is never replaced.
 
 It also (re)creates the handler links `xdg-open`, `x-www-browser` and
-`www-browser` in `$XDG_DATA_HOME/bwv/oidc`, as `bwv links` does, and reports
+`www-browser` in `$XDG_DATA_HOME/bwv/oidc`, as `bwv links` and every sync of
+`bwv serve` do, and reports
 each as created or kept. A file there that is not a link to bwv is never
 replaced: it is reported as skipped, and the command exits 1.
 

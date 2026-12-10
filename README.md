@@ -94,7 +94,8 @@ full suite by hand at any time with `pre-commit run --all-files`.
   - `remove` Stop the userspace systemd service and remove it entirely.
 - `run [--] command[@label] [args...]` Run a command with the variables the
   vault gives it (see [Commands](#commands-1)).
-- `links [--dir DIR]` Link every command the vault names to bwv.
+- `links [--dir DIR]` Link every command the vault names to bwv; `serve`
+  does this after every sync.
 - `access [command[@label]]` List which commands get which variables, and
   which sign in silently, without values.
 - `oidc install [--dir DIR] [--browser chromium|firefox]` Install the native
@@ -330,10 +331,26 @@ An item with a `command` field is left out of `--publish-env`, and its
 `environment` file is removed instead of written, so adding the field is the
 whole move from the session environment to the commands that use it.
 
-`bwv links` makes a link to bwv for every command the vault's `command` and
-`oidc` fields name, by default in `$XDG_DATA_HOME/bwv/bin`
-(`~/.local/share/bwv/bin`), and removes links whose command no longer appears. It never touches a file there that is not a link to
-bwv. Put the directory first on `PATH` for the whole session, so services and
+`bwv serve` keeps a link to bwv for every command the vault's `command` and
+`oidc` fields name in `$XDG_DATA_HOME/bwv/bin` (`~/.local/share/bwv/bin`),
+and removes links whose command no longer appears. It does this after every
+vault sync, the first included, so adding a `command` field is all it takes
+for the command's link to appear. Only changes are logged, one line each sync;
+a failure is logged and never stops the server or fails the sync. A sync that
+names no command, or a vault that is not synced, changes nothing in the
+directory.
+
+The directory is bwv's alone: anything in it that is not a link to bwv for a
+command the vault names, whether a file, a link to something else or a
+directory, is removed, and the removal is logged. bwv refuses to clear it if
+it is itself a link, is not a directory, or does not resolve to a `bwv/bin`
+directory, so a mistaken `XDG_DATA_HOME` cannot empty some other `bin`.
+
+`bwv links` does the same by hand and prints what it did. With `--dir DIR` it
+keeps the links in another directory, which may be shared: there it never
+touches a file that is not a link to bwv, and reports the command as skipped.
+
+Put the directory first on `PATH` for the whole session, so services and
 non-interactive shells find the links too:
 
 ```
@@ -373,16 +390,16 @@ browser profile, through the bwv browser extension. The full design is in
 A field `oidc` on any item lists, comma separated, the commands to do this
 for: `tsh,kubelogin`. The lists of every item are unioned. Name the command
 without an `@label`; `tsh` covers `tsh@work` too. A command on the list runs
-through bwv even when no item gives it variables, so `bwv links` links it.
+through bwv even when no item gives it variables, so it is linked too.
 
 ```
 oidc: tsh,kubelogin
 ```
 
 Run through a link or `bwv run`, such a command finds
-`$XDG_DATA_HOME/bwv/oidc` first on `PATH`, where `bwv oidc install` and
-`bwv links` keep links to bwv named `xdg-open`, `x-www-browser` and
-`www-browser`, and gets
+`$XDG_DATA_HOME/bwv/oidc` first on `PATH`, where `bwv oidc install`,
+`bwv links` and every sync of `bwv serve` keep links to bwv named
+`xdg-open`, `x-www-browser` and `www-browser`, and gets
 `BWV_OIDC_COMMAND` naming it. When it opens a sign-in URL - one on a loopback
 host, or with a loopback `redirect_uri` - bwv hands it to `bwv serve` and
 returns at once. Anything else, or a server that cannot take it, goes to the

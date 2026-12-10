@@ -13,7 +13,7 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-package cmd
+package links
 
 import (
 	"errors"
@@ -21,6 +21,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
 // linkFixture is a bwv binary and a link directory holding a file of its own
@@ -40,9 +42,9 @@ func linkFixture(t *testing.T) (root, self, dir, other, stale string) {
 
 func TestLinkReportsWhatItDid(t *testing.T) {
 	_, self, dir, _, _ := linkFixture(t)
-	r, err := link(dir, self, []string{"glab", "glab@work", "mine", "../escape"})
+	r, err := Link(dir, self, []string{"glab", "glab@work", "mine", "../escape"})
 	if err != nil {
-		t.Fatalf("link() error = %v", err)
+		t.Fatalf("Link() error = %v", err)
 	}
 	for _, c := range []struct {
 		what      string
@@ -60,8 +62,8 @@ func TestLinkReportsWhatItDid(t *testing.T) {
 
 func TestLinkTouchesOnlyItsOwnLinks(t *testing.T) {
 	root, self, dir, other, stale := linkFixture(t)
-	if _, err := link(dir, self, []string{"glab", "glab@work", "mine", "../escape"}); err != nil {
-		t.Fatalf("link() error = %v", err)
+	if _, err := Link(dir, self, []string{"glab", "glab@work", "mine", "../escape"}); err != nil {
+		t.Fatalf("Link() error = %v", err)
 	}
 	for _, name := range []string{"glab", "glab@work"} {
 		if target, err := os.Readlink(filepath.Join(dir, name)); err != nil || target != self {
@@ -81,14 +83,26 @@ func TestLinkTouchesOnlyItsOwnLinks(t *testing.T) {
 
 func TestLinkHandlersMakesTheOpeners(t *testing.T) {
 	_, self, dir, _, stale := linkFixture(t)
-	r, err := linkHandlers(dir, self)
+	r, err := Handlers(dir, self)
 	if err != nil {
-		t.Fatalf("linkHandlers() error = %v", err)
+		t.Fatalf("Handlers() error = %v", err)
 	}
 	if want := []string{"www-browser", "x-www-browser", "xdg-open"}; !slices.Equal(r.Created, want) {
 		t.Errorf("created %q, want %q", r.Created, want)
 	}
 	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a stale link to bwv in the handler directory was kept: %v", err)
+	}
+}
+
+func TestCommandsLeaveOutWhatNamesNoCommand(t *testing.T) {
+	got := Commands([]types.Grant{
+		{Command: "glab", Variable: "GITLAB_TOKEN", Item: "gitlab.com", Source: "token"},
+		{Command: "tsh", Item: "sign-in", Source: "oidc", OIDC: true},
+		{Command: "../x", Item: "sign-in", Source: "oidc", OIDC: true, Problem: "not a valid command name"},
+		{Rule: "dex.*=corp-github", Item: "dex", Source: "oidc-connector"},
+	})
+	if want := []string{"glab", "tsh"}; !slices.Equal(got, want) {
+		t.Errorf("Commands() = %q, want %q", got, want)
 	}
 }
