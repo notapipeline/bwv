@@ -107,9 +107,12 @@ Two methods on `io.github.notapipeline.Bwv`:
   reason and the caller, and one action, "Open in browser". Nothing opens
   unless the user chooses it. On `ActionInvoked` the daemon calls
   `org.freedesktop.portal.OpenURI.OpenURI("", url, {})` on the session bus. It
-  keeps the pending URL keyed by notification id, dropped on
-  `NotificationClosed` or after 10 minutes, when it also closes the
-  notification. A journal line records each fallback, again without the
+  keeps the pending URL keyed by notification id. `NotificationClosed` with
+  reason 2 (dismissed), 3 (closed by `CloseNotification`) or 4 (undefined)
+  drops it. Reason 1 (expired) does not: Plasma keeps an expired notification
+  in its history, where "Open in browser" still works. After 10 minutes the
+  URL is dropped whatever happened, and the daemon closes the notification,
+  which removes it from history. A journal line records each fallback, again without the
   query.
 
 Notifications go through `org.freedesktop.Notifications`. Every one carries

@@ -34,6 +34,10 @@ const (
 	pendingTTL = 10 * time.Minute
 	// openAction is the key of the fallback's one action.
 	openAction = "open"
+	// closedExpired is NotificationClosed's reason for a notification that
+	// expired. Plasma keeps such a notification in its history, where its
+	// action still works.
+	closedExpired uint32 = 1
 )
 
 // errNoHost means no browser extension's host is on the bus.
@@ -62,7 +66,8 @@ type desktop interface {
 
 // logins completes the sign-ins commands open, silently through the browser
 // extension when it can and through the user when it cannot. It keeps each
-// sign-in that needs the user by its notification until that closes.
+// sign-in that needs the user by its notification until that is dismissed or
+// closed, or the deadline passes.
 type logins struct {
 	vault   oidcVault
 	host    host
@@ -192,7 +197,11 @@ func (l *logins) signal(sig *dbus.Signal) {
 			log.Printf("[ERROR] could not open the sign-in in the browser: %v", err)
 		}
 	case notificationsInterface + ".NotificationClosed":
-		l.take(id)
+		// An expired notification keeps its URL until the deadline, which
+		// closes it; dismissed, closed or undefined, it is gone.
+		if reason, _ := sig.Body[1].(uint32); reason != closedExpired {
+			l.take(id)
+		}
 	}
 }
 

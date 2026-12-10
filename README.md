@@ -393,7 +393,9 @@ and announces it with a quiet notification, "Signed in silently", naming the
 process chain that asked (`tsh ← zsh ← yakuake`). When it cannot - the vault
 is locked, the extension is not connected, or the identity provider wants you
 to sign in, approve or confirm something - a notification says why, with an
-"Open in browser" action. Nothing opens unless you choose it.
+"Open in browser" action. Nothing opens unless you choose it. The action
+still works from the notification history once the popup has gone, for 10
+minutes; dismissing the notification withdraws it.
 
 Install the extension, then the native messaging host it talks to:
 

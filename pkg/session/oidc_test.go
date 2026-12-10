@@ -270,13 +270,22 @@ func TestOpenInBrowserOpensThePendingURLOnce(t *testing.T) {
 	}
 }
 
+// A notification dismissed, closed or gone for no stated reason forgets its
+// URL; one that only expired may still be in the server's history, and keeps
+// it until the deadline.
 func TestAClosedNotificationForgetsItsURL(t *testing.T) {
-	desktop := newFakeDesktop()
-	l, n := fallback(t, desktop)
-	l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".NotificationClosed", Body: []any{n.id, uint32(2)}})
-	l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".ActionInvoked", Body: []any{n.id, openAction}})
-	if _, opened := desktop.state(); len(opened) != 0 {
-		t.Errorf("opened %q after the notification closed", opened)
+	for reason, keeps := range map[uint32]bool{closedExpired: true, 2: false, 3: false, 4: false} {
+		desktop := newFakeDesktop()
+		l, n := fallback(t, desktop)
+		l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".NotificationClosed", Body: []any{n.id, reason}})
+		l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".ActionInvoked", Body: []any{n.id, openAction}})
+		_, opened := desktop.state()
+		if keeps && !slices.Equal(opened, []string{signInURL}) {
+			t.Errorf("closed with reason %d: opened %q, want the sign-in still open from history", reason, opened)
+		}
+		if !keeps && len(opened) != 0 {
+			t.Errorf("closed with reason %d: opened %q after the notification closed", reason, opened)
+		}
 	}
 }
 
@@ -286,6 +295,8 @@ func TestAPendingURLExpires(t *testing.T) {
 	l.ttl = 20 * time.Millisecond
 	l.run(signInURL, caller)
 	n := desktop.notice(t)
+	// Expired from view, it stays in history until the deadline closes it.
+	l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".NotificationClosed", Body: []any{n.id, closedExpired}})
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {
