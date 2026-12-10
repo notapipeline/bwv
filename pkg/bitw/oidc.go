@@ -58,6 +58,8 @@ func (b *Bwv) oidcGrants() []types.Grant {
 			}
 			g := types.Grant{Command: name, Item: c.Name, ItemID: c.ID.String(), Source: OIDCField, OIDC: true}
 			switch {
+			case reservedCommand(name):
+				g.Problem = fmt.Sprintf("oidc entry %q is reserved by bwv", name)
 			case !ValidCommand(name):
 				g.Problem = fmt.Sprintf("oidc entry %q is not a valid command name", name)
 			case strings.Contains(name, "@"):

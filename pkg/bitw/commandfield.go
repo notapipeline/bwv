@@ -35,6 +35,10 @@ func parseCommandField(spec string, problem func(command, format string, args ..
 			continue
 		}
 		name, rest, mapped := strings.Cut(entry, "=")
+		if reservedCommand(name) {
+			e.problems = append(e.problems, problem(name, "command entry %q: %q is reserved by bwv", entry, name))
+			continue
+		}
 		if !ValidCommand(name) {
 			e.problems = append(e.problems, problem(name, "command entry %q: %q is not a valid command name", entry, name))
 			continue

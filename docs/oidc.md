@@ -35,9 +35,13 @@ Any vault item may carry a custom field `oidc`: a comma separated list of
 command names, for example `tsh,kubelogin`. The `oidc` fields of every item
 are unioned. An entry must be a valid command name (as for the `command`
 field) without an `@label`: every label of a command signs in the same way, so
-`tsh` covers `tsh@work`. Entries that are not are reported by `bwv access` on
-the item that holds them, and never used. The list is independent of `command`
-grants: a command may be on it with no variables.
+`tsh` covers `tsh@work`. It must not be a name bwv reserves: `bwv`, or one bwv
+answers to itself - `xdg-open`, `x-www-browser`, `www-browser` or
+`bwv-oidc-host` - since bwv started as one of those is the opener or the
+native messaging host, never a command. Entries that are not valid, or are
+reserved, are reported by `bwv access` on the item that holds them, and never
+used. The list is independent of `command` grants: a command may be on it with
+no variables.
 
 ### 2. The shim
 

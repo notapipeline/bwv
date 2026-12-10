@@ -84,10 +84,11 @@ func linksTo(self string) (func(string) bool, error) {
 	}, nil
 }
 
-// place puts a link to self at p for command name: created, kept when one is
-// there, or skipped when name is not a valid command or another file is.
+// place puts a link to self at p for name, a valid command or a name bwv
+// answers to itself: created, kept when one is there, or skipped when name is
+// neither or another file is.
 func place(p, self, name string, ours func(string) bool) (outcome, error) {
-	if !bitw.ValidCommand(name) {
+	if !bitw.ValidCommand(name) && kindOf(name) == commandShim {
 		return skipped, nil
 	}
 	switch _, err := os.Lstat(p); {

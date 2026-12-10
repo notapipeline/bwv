@@ -19,6 +19,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
 // CommandField names the cipher field listing, comma separated, the commands
@@ -46,8 +48,15 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // ValidCommand reports whether name can be a command: a file name a shim can be
-// linked as, glab or glab@work, and never bwv itself.
+// linked as, glab or glab@work, and not a name bwv reserves.
 func ValidCommand(name string) bool {
+	return commandName.MatchString(name) && !reservedCommand(name)
+}
+
+// reservedCommand reports whether name, with or without an @label, is one bwv
+// answers to itself when started as it - bwv, a browser opener or the native
+// messaging host - so a command of that name could never be given variables.
+func reservedCommand(name string) bool {
 	base, _, _ := strings.Cut(name, "@")
-	return commandName.MatchString(name) && base != "bwv"
+	return base == "bwv" || base == oidc.HostLinkName || slices.Contains(oidc.OpenerNames, base)
 }

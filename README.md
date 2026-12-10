@@ -313,6 +313,13 @@ export:  GITLAB_TOKEN:token,GITLAB_HOST:host
 command: glab,glab=GITLAB_TOKEN=30d,renovate=RENOVATE_TOKEN=30d
 ```
 
+A command name is a file name a link can have: no `/`, no leading `.` or `-`,
+and at most one `@label`. bwv reserves its own name and the names it answers
+to itself - `xdg-open`, `x-www-browser` and `www-browser` (the sign-in
+handler) and `bwv-oidc-host` (the native messaging host) - with or without an
+`@label`: bwv started as one of them never runs a command, so `bwv access`
+reports an entry naming one as reserved by bwv, on the item that holds it.
+
 A command gets the variables of every item that names it, so one tool can draw
 on several items. If any of them cannot be served - a field that is missing,
 an entry that does not parse, or two items giving the same variable different
@@ -401,8 +408,8 @@ are known; for anything else, give `--dir` and `--browser chromium|firefox`.
 It writes into your browser's configuration, so it is only ever run by you.
 
 `bwv access` lists oidc commands with `(silent sign-in)` in place of a
-variable, and reports entries that are not valid command names on the item
-that holds them.
+variable, and reports entries that are not valid command names, or are
+reserved by bwv, on the item that holds them.
 
 Security: same-user processes can already read your tokens and cookies, and
 nothing here defends against them. Only the extension can reach the host;

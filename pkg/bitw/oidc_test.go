@@ -73,6 +73,34 @@ func TestOIDCReportsInvalidEntriesInAccess(t *testing.T) {
 	}
 }
 
+func TestOIDCReportsNamesBwvReserves(t *testing.T) {
+	reserved := []string{"bwv", "xdg-open", "x-www-browser", "www-browser", "bwv-oidc-host", "xdg-open@work", "bwv-oidc-host@work"}
+	b := vault(t, item(t, id1, "sign-in", map[string]string{"oidc": "tsh," + strings.Join(reserved, ",")}))
+	got, err := b.OIDC()
+	if err != nil {
+		t.Fatalf("OIDC() error = %v", err)
+	}
+	if want := []string{"tsh"}; !slices.Equal(got, want) {
+		t.Errorf("OIDC() = %q, want %q", got, want)
+	}
+
+	grants, err := b.Access("")
+	if err != nil {
+		t.Fatalf("Access() error = %v", err)
+	}
+	for _, name := range reserved {
+		var flagged bool
+		for _, g := range grants {
+			if g.Command == name && g.OIDC && g.Item == "sign-in" && strings.Contains(g.Problem, name) && strings.Contains(g.Problem, "reserved by bwv") {
+				flagged = true
+			}
+		}
+		if !flagged {
+			t.Errorf("oidc entry %q not reported as reserved by bwv on its item: %+v", name, grants)
+		}
+	}
+}
+
 func TestAccessShowsOIDCCommands(t *testing.T) {
 	b := vault(t,
 		item(t, id1, "sign-in", map[string]string{"oidc": "tsh"}),

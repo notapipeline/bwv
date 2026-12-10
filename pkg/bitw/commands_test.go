@@ -69,6 +69,28 @@ func TestEnvRefusesInvalidCommandNames(t *testing.T) {
 	}
 }
 
+func TestEnvRefusesCommandNamesBwvReserves(t *testing.T) {
+	for _, name := range []string{"bwv", "xdg-open", "x-www-browser", "www-browser", "bwv-oidc-host", "xdg-open@work", "bwv-oidc-host@work"} {
+		b := vault(t, item(t, id1, "first", map[string]string{"token": "tok", "export": "TOKEN:token", "command": "ok," + name}))
+		grants, err := b.Access("")
+		if err != nil {
+			t.Fatalf("Access() error = %v", err)
+		}
+		var flagged bool
+		for _, g := range grants {
+			if g.Command == name && g.Problem == "" {
+				t.Errorf("command %q granted, want it refused", name)
+			}
+			if g.Item == "first" && strings.Contains(g.Problem, name) && strings.Contains(g.Problem, "reserved by bwv") {
+				flagged = true
+			}
+		}
+		if !flagged {
+			t.Errorf("command %q not reported as reserved by bwv on its item: %+v", name, grants)
+		}
+	}
+}
+
 func TestExportsSkipsItemsWithACommandField(t *testing.T) {
 	b := vault(t,
 		item(t, id1, "scoped", map[string]string{"token": "tok-scoped", "export": "SCOPED:token", "command": "glab"}),
