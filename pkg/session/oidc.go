@@ -43,11 +43,14 @@ const (
 // errNoHost means no browser extension's host is on the bus.
 var errNoHost = errors.New("browser extension not connected")
 
-// oidcVault answers OIDC.
+// oidcVault answers OIDC, and chooses Dex connectors for sign-ins.
 type oidcVault interface {
 	// OIDC is the commands the vault's oidc fields name; it fails while the
 	// vault is locked.
 	OIDC() ([]string, error)
+	// ConnectorRules are the rules the vault's oidc-connector fields give;
+	// it fails while the vault is locked.
+	ConnectorRules() (oidc.ConnectorRules, error)
 }
 
 // host is the browser extension's native messaging host.
@@ -110,10 +113,17 @@ func (s *Service) login(url, caller string) *dbus.Error {
 }
 
 // run signs in silently, or hands the sign-in to the user saying why not.
+// A sign-in to a Dex whose host a connector rule matches has the rule's
+// connector chosen, so Dex does not show its chooser, whichever way it goes.
 func (l *logins) run(url, caller string) {
-	if _, err := l.vault.OIDC(); err != nil {
+	rules, err := l.vault.ConnectorRules()
+	if err != nil {
 		l.fallback(url, caller, "vault locked")
 		return
+	}
+	if chosen, connector, ok := rules.Apply(url); ok {
+		url = chosen
+		log.Printf("[OIDC] sign-in for %s chooses Dex connector %s: %s", caller, connector, oidc.Redact(url))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), l.timeout)

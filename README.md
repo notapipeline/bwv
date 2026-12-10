@@ -418,9 +418,29 @@ alone, and reported. Brave, Chrome, Chromium, Edge, Vivaldi and Firefox
 are known; for anything else, give `--dir` and `--browser chromium|firefox`.
 It writes into your browser's configuration, so it is only ever run by you.
 
+A Dex identity provider with several connectors shows a page asking which
+one to sign in with, which the extension cannot get past, so every such
+sign-in would need you. A field `oidc-connector` on any item chooses the
+connector instead: a comma separated list of `pattern=connector` entries,
+where `pattern` matches the identity provider's host (without its port) as
+`path.Match` does, case-insensitively, and `connector` is a Dex connector id
+of letters, digits, `.`, `_` and `-`. The lists of every item are unioned in
+vault order, and the first matching pattern wins. bwv adds
+`connector_id=<connector>` to a sign-in URL on a matching host that does not
+already carry one, so Dex skips its chooser. The journal names the connector
+chosen, never the query.
+
+```
+oidc-connector: dex.*=corp-github,auth.example.org=ldap
+```
+
 `bwv access` lists oidc commands with `(silent sign-in)` in place of a
 variable, and reports entries that are not valid command names, or are
-reserved by bwv, on the item that holds them.
+reserved by bwv, on the item that holds them. After the commands it lists the
+`oidc-connector` entries in vault order, each with `(Dex connector)` in place
+of a variable, and reports malformed entries, and a pattern given a different
+connector than an earlier entry gave it, on the item that holds them. A
+malformed entry, or one that conflicts, is never used.
 
 Security: same-user processes can already read your tokens and cookies, and
 nothing here defends against them. Only the extension can reach the host;
@@ -453,12 +473,15 @@ bwv claims `io.github.notapipeline.Bwv` on the session bus and serves
   served fails the whole call with `io.github.notapipeline.Bwv.Error.Failed`.
 - `Access(s command) -> s` returns, as JSON, what the `command` fields grant
   `command`, or every command when it is empty, without values, followed by
-  the `oidc` field entries naming it (`"oidc": true`, no variable).
+  the `oidc` field entries naming it (`"oidc": true`, no variable). For every
+  command, the `oidc-connector` field entries follow in vault order
+  (`"rule": "pattern=connector"`, no command or variable).
 - `OIDC() -> as` returns the commands the vault's `oidc` fields name; it fails
   with `io.github.notapipeline.Bwv.Error.Failed` while the vault is not synced.
 - `Login(s url, s caller) -> ()` takes a sign-in URL a command opened, and the
-  process chain that opened it, and returns at once; bwv completes the sign-in
-  through the browser extension, or asks the user. A URL that is not a
+  process chain that opened it, and returns at once; bwv chooses the Dex
+  connector the vault's `oidc-connector` rules give the URL's host, then
+  completes the sign-in through the browser extension, or asks the user. A URL that is not a
   sign-in is `io.github.notapipeline.Bwv.Error.Failed`.
 - `Generation` (`t`, read only) changes whenever the published environment
   rotates.

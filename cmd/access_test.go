@@ -16,6 +16,7 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,5 +48,31 @@ func TestPrintGrantsShowsOIDCCommands(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestPrintGrantsShowsConnectorRules(t *testing.T) {
+	var b strings.Builder
+	printGrants(&b, []types.Grant{
+		{Rule: "dex.*=corp-github", Item: "dex", ItemID: "id1", Source: "oidc-connector"},
+		{Rule: "dex[=x", Item: "dex", ItemID: "id1", Source: "oidc-connector", Problem: `oidc-connector entry "dex[=x": syntax error in pattern`},
+	})
+	out := b.String()
+	for _, want := range []string{"dex.*=corp-github", "(Dex connector)", "dex", "oidc-connector", `oidc-connector entry "dex[=x"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestLinkedCommandsLeaveOutWhatNamesNoCommand(t *testing.T) {
+	got := linkedCommands([]types.Grant{
+		{Command: "glab", Variable: "GITLAB_TOKEN", Item: "gitlab.com", Source: "token"},
+		{Command: "tsh", Item: "sign-in", Source: "oidc", OIDC: true},
+		{Command: "../x", Item: "sign-in", Source: "oidc", OIDC: true, Problem: "not a valid command name"},
+		{Rule: "dex.*=corp-github", Item: "dex", Source: "oidc-connector"},
+	})
+	if want := []string{"glab", "tsh"}; !slices.Equal(got, want) {
+		t.Errorf("linkedCommands() = %q, want %q", got, want)
 	}
 }

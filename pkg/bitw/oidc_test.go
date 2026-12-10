@@ -137,3 +137,122 @@ func TestOIDCItemsStayInTheSessionEnvironment(t *testing.T) {
 		t.Errorf("an oidc field took the item out of the session environment: %v", keys(env))
 	}
 }
+
+func TestConnectorRulesUnionEveryItemInVaultOrder(t *testing.T) {
+	b := vault(t,
+		item(t, id1, "dex", map[string]string{"oidc-connector": "dex.example.org=ldap, ,dex.*=corp-github"}),
+		item(t, id2, "more", map[string]string{"oidc-connector": "dex.example.net=other,*.example.org=fallback"}),
+		item(t, id3, "none", map[string]string{"token": "tok"}),
+	)
+	rules, err := b.ConnectorRules()
+	if err != nil {
+		t.Fatalf("ConnectorRules() error = %v", err)
+	}
+	var got []string
+	for _, r := range rules {
+		got = append(got, r.Pattern()+"="+r.Connector())
+	}
+	if want := []string{"dex.example.org=ldap", "dex.*=corp-github", "dex.example.net=other", "*.example.org=fallback"}; !slices.Equal(got, want) {
+		t.Errorf("ConnectorRules() = %q, want %q", got, want)
+	}
+	// dex.* in the first item comes before dex.example.net in the second.
+	for host, want := range map[string]string{"dex.example.org": "ldap", "dex.example.net": "corp-github", "auth.example.org": "fallback"} {
+		if c, _ := rules.For(host); c != want {
+			t.Errorf("For(%q) = %q, want %q", host, c, want)
+		}
+	}
+}
+
+func TestConnectorRulesFailOnAnUnsyncedVault(t *testing.T) {
+	b := newTestBwv(t)
+	b.Secrets.Data = nil
+	if _, err := b.ConnectorRules(); err == nil {
+		t.Error("ConnectorRules() on an unsynced vault returned no error")
+	}
+}
+
+func TestConnectorRulesReportMalformedEntriesInAccess(t *testing.T) {
+	bad := []string{"dex.example.org", "dex[=github", "dex.example.org=", "dex.example.org=corp github", "=ldap"}
+	b := vault(t, item(t, id1, "dex", map[string]string{"oidc-connector": "dex.*=corp-github," + strings.Join(bad, ",")}))
+	rules, err := b.ConnectorRules()
+	if err != nil {
+		t.Fatalf("ConnectorRules() error = %v", err)
+	}
+	if len(rules) != 1 || rules[0].Connector() != "corp-github" {
+		t.Errorf("ConnectorRules() = %v, want only dex.*=corp-github", rules)
+	}
+
+	grants, err := b.Access("")
+	if err != nil {
+		t.Fatalf("Access() error = %v", err)
+	}
+	for _, entry := range bad {
+		var flagged bool
+		for _, g := range grants {
+			if g.Rule == strings.TrimSpace(entry) && g.Item == "dex" && g.Source == ConnectorField && g.Problem != "" {
+				flagged = true
+			}
+		}
+		if !flagged {
+			t.Errorf("oidc-connector entry %q not reported as a problem on its item: %+v", entry, grants)
+		}
+	}
+}
+
+func TestConnectorRulesReportAPatternGivenTwoConnectors(t *testing.T) {
+	b := vault(t,
+		item(t, id1, "first", map[string]string{"oidc-connector": "dex.*=corp-github"}),
+		item(t, id2, "second", map[string]string{"oidc-connector": "DEX.*=ldap,dex.*=corp-github"}),
+	)
+	rules, err := b.ConnectorRules()
+	if err != nil {
+		t.Fatalf("ConnectorRules() error = %v", err)
+	}
+	if c, _ := rules.For("dex.example.org"); c != "corp-github" {
+		t.Errorf("For(dex.example.org) = %q, want the first rule's corp-github", c)
+	}
+
+	grants, err := b.Access("")
+	if err != nil {
+		t.Fatalf("Access() error = %v", err)
+	}
+	var problems []string
+	for _, g := range grants {
+		if g.Source == ConnectorField && g.Problem != "" {
+			problems = append(problems, g.Item+": "+g.Rule)
+			if !strings.Contains(g.Problem, "corp-github") || !strings.Contains(g.Problem, `"first"`) {
+				t.Errorf("conflict problem %q does not name the connector and item that win", g.Problem)
+			}
+		}
+	}
+	if want := []string{"second: DEX.*=ldap"}; !slices.Equal(problems, want) {
+		t.Errorf("conflicts reported = %q, want %q", problems, want)
+	}
+}
+
+func TestAccessListsConnectorRulesAfterCommandsInVaultOrder(t *testing.T) {
+	b := vault(t,
+		item(t, id1, "dex", map[string]string{"oidc-connector": "dex.*=corp-github", "oidc": "tsh"}),
+		item(t, id2, "auth", map[string]string{"oidc-connector": "auth.example.org=ldap"}),
+	)
+	all, err := b.Access("")
+	if err != nil {
+		t.Fatalf("Access() error = %v", err)
+	}
+	want := []types.Grant{
+		{Command: "tsh", Item: "dex", ItemID: id1, Source: OIDCField, OIDC: true},
+		{Rule: "dex.*=corp-github", Item: "dex", ItemID: id1, Source: ConnectorField},
+		{Rule: "auth.example.org=ldap", Item: "auth", ItemID: id2, Source: ConnectorField},
+	}
+	if !slices.Equal(all, want) {
+		t.Errorf("Access() =\n%+v\nwant\n%+v", all, want)
+	}
+
+	one, err := b.Access("tsh")
+	if err != nil {
+		t.Fatalf("Access(tsh) error = %v", err)
+	}
+	if !slices.Equal(one, want[:1]) {
+		t.Errorf("Access(tsh) = %+v, want only the command %+v", one, want[:1])
+	}
+}

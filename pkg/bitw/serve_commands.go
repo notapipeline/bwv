@@ -15,7 +15,10 @@
  */
 package bitw
 
-import "github.com/notapipeline/bwv/v2/pkg/types"
+import (
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
+	"github.com/notapipeline/bwv/v2/pkg/types"
+)
 
 // Env returns the environment the vault's command fields give command.
 func (s *Daemon) Env(command string) (map[string]string, error) {
@@ -30,4 +33,10 @@ func (s *Daemon) Access(command string) ([]types.Grant, error) {
 // OIDC lists the commands the vault's oidc fields name.
 func (s *Daemon) OIDC() ([]string, error) {
 	return s.Bwv.OIDC()
+}
+
+// ConnectorRules lists the Dex connector rules the vault's oidc-connector
+// fields give, in vault order.
+func (s *Daemon) ConnectorRules() (oidc.ConnectorRules, error) {
+	return s.Bwv.ConnectorRules()
 }

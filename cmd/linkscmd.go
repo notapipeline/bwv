@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/notapipeline/bwv/v2/pkg/types"
 	"github.com/spf13/cobra"
 )
 
@@ -53,16 +54,7 @@ command it would have been is skipped, and reported.`,
 		}
 		grants := access("")
 
-		var commands []string
-		for _, g := range grants {
-			// An oidc entry bwv cannot use names no command; bwv access
-			// reports it.
-			if g.OIDC && g.Problem != "" {
-				continue
-			}
-			commands = append(commands, g.Command)
-		}
-		r := reportLinked(link(linkDir, self, commands))
+		r := reportLinked(link(linkDir, self, linkedCommands(grants)))
 		handlers, err := handlerDir()
 		if err != nil {
 			fatal("cannot find the sign-in handler directory: %v", err)
@@ -72,6 +64,20 @@ command it would have been is skipped, and reported.`,
 			os.Exit(1)
 		}
 	},
+}
+
+// linkedCommands are the commands grants name. An oidc entry bwv cannot use
+// names no command, and an oidc-connector entry never does; bwv access
+// reports both.
+func linkedCommands(grants []types.Grant) []string {
+	var commands []string
+	for _, g := range grants {
+		if g.Rule != "" || (g.OIDC && g.Problem != "") {
+			continue
+		}
+		commands = append(commands, g.Command)
+	}
+	return commands
 }
 
 // reportLinked prints what link did, and exits on its error.

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
 	"github.com/notapipeline/bwv/v2/pkg/types"
 )
 
@@ -28,6 +29,12 @@ import (
 // are unioned. An entry is a command's own name - tsh, never tsh@work: every
 // label of a command signs in the same way.
 const OIDCField = "oidc"
+
+// ConnectorField names the cipher field listing, comma separated, the Dex
+// connectors silent sign-ins choose: pattern=connector entries, where pattern
+// matches the identity provider's host. The fields of every cipher are
+// unioned in vault order, and the first matching pattern wins.
+const ConnectorField = "oidc-connector"
 
 // OIDC returns the commands the vault's oidc fields name, in order. Entries
 // that cannot be a command are left out here and reported by Access.
@@ -66,6 +73,66 @@ func (b *Bwv) oidcGrants() []types.Grant {
 				g.Problem = fmt.Sprintf("oidc entry %q: name the command without its @label", name)
 			}
 			all = append(all, g)
+		}
+	}
+	return all
+}
+
+// ConnectorRules returns the rules the vault's oidc-connector fields give, in
+// vault order. Entries that are malformed, or give a pattern another
+// connector than an earlier entry, are left out here and reported by Access.
+func (b *Bwv) ConnectorRules() (oidc.ConnectorRules, error) {
+	if b.Secrets == nil || b.Secrets.Data == nil {
+		return nil, errors.New("the vault is not synced")
+	}
+	var rules oidc.ConnectorRules
+	for _, e := range b.connectorEntries() {
+		if e.grant.Problem == "" {
+			rules = append(rules, e.rule)
+		}
+	}
+	return rules, nil
+}
+
+// connectorEntry is one entry of a cipher's oidc-connector field: the rule it
+// gives and, for Access, the grant that reports it.
+type connectorEntry struct {
+	rule  oidc.ConnectorRule
+	grant types.Grant
+}
+
+// connectorEntries reads every cipher's oidc-connector field in vault order,
+// one entry per rule. A pattern given a connector by an earlier entry keeps
+// it: a later entry giving another is a problem, one giving the same is not.
+func (b *Bwv) connectorEntries() []connectorEntry {
+	var (
+		all   []connectorEntry
+		first = make(map[string]connectorEntry)
+	)
+	for _, c := range b.decryptedBodies() {
+		spec, ok := c.Fields[ConnectorField]
+		if !ok {
+			continue
+		}
+		for _, entry := range strings.Split(spec, ",") {
+			if entry = strings.TrimSpace(entry); entry == "" {
+				continue
+			}
+			e := connectorEntry{grant: types.Grant{Rule: entry, Item: c.Name, ItemID: c.ID.String(), Source: ConnectorField}}
+			rule, err := oidc.ParseConnectorRule(entry)
+			if err != nil {
+				e.grant.Problem = fmt.Sprintf("oidc-connector entry %q: %v", entry, err)
+				all = append(all, e)
+				continue
+			}
+			e.rule = rule
+			if prev, seen := first[rule.Pattern()]; !seen {
+				first[rule.Pattern()] = e
+			} else if prev.rule.Connector() != rule.Connector() {
+				e.grant.Problem = fmt.Sprintf("oidc-connector entry %q: %s already chooses %q in item %q",
+					entry, rule.Pattern(), prev.rule.Connector(), prev.grant.Item)
+			}
+			all = append(all, e)
 		}
 	}
 	return all

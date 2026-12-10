@@ -31,6 +31,9 @@ type Grant struct {
 	// OIDC marks the command's entry in the item's oidc field: it carries no
 	// Variable, and its Source is the oidc field.
 	OIDC bool `json:"oidc,omitempty"`
+	// Rule is an entry of the item's oidc-connector field, as written: it
+	// carries no Command or Variable, and its Source is that field.
+	Rule string `json:"rule,omitempty"`
 	// Problem says why the grant cannot be served; empty when it can.
 	Problem string `json:"problem,omitempty"`
 }

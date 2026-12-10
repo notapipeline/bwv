@@ -26,7 +26,9 @@ import (
 // Access lists what the command fields grant, without values: for command, or
 // for every command when it is empty, followed by the entries of the oidc
 // fields that name it. Problems that would make Env fail are on the grants
-// they concern, and so are oidc entries that cannot be a command.
+// they concern, and so are oidc entries that cannot be a command. For every
+// command, the oidc-connector entries follow, in vault order, each with its
+// problem when it is not used.
 func (b *Bwv) Access(command string) ([]types.Grant, error) {
 	if b.Secrets == nil || b.Secrets.Data == nil {
 		return nil, errors.New("the vault is not synced")
@@ -49,15 +51,23 @@ func (b *Bwv) Access(command string) ([]types.Grant, error) {
 			out = append(out, g)
 		}
 	}
-	slices.SortFunc(out, func(a, b types.Grant) int {
-		for _, c := range [][2]string{{a.Command, b.Command}, {a.Variable, b.Variable}, {a.Item, b.Item}, {a.ItemID, b.ItemID}} {
-			if n := cmp.Compare(c[0], c[1]); n != 0 {
-				return n
-			}
+	slices.SortFunc(out, compareGrants)
+	if command == "" {
+		for _, e := range b.connectorEntries() {
+			out = append(out, e.grant)
 		}
-		return 0
-	})
+	}
 	return out, nil
+}
+
+// compareGrants orders grants by command, variable, item and item id.
+func compareGrants(a, b types.Grant) int {
+	for _, c := range [][2]string{{a.Command, b.Command}, {a.Variable, b.Variable}, {a.Item, b.Item}, {a.ItemID, b.ItemID}} {
+		if n := cmp.Compare(c[0], c[1]); n != 0 {
+			return n
+		}
+	}
+	return 0
 }
 
 func commandSet(grants []grant) map[string]bool {

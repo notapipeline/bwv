@@ -43,6 +43,34 @@ reserved, are reported by `bwv access` on the item that holds them, and never
 used. The list is independent of `command` grants: a command may be on it with
 no variables.
 
+#### The `oidc-connector` field
+
+A Dex identity provider with more than one connector answers its `/auth`
+endpoint with a chooser page, which the extension cannot pass (it never
+clicks anything), so every sign-in through it would fall back to the user.
+Dex skips the chooser when the authorization request carries
+`connector_id=<id>`: it removes the parameter and redirects to
+`/auth/<id>` (dexidp/dex v2.41.1, `server/handlers.go:141-168`).
+
+Any vault item may carry a custom field `oidc-connector`: a comma separated
+list of `pattern=connector` entries, for example
+`dex.*=corp-github,auth.example.org=ldap`.
+
+- `pattern` is matched against the sign-in URL's host, without its port, with
+  Go's `path.Match`, case-insensitively (both are lowered). It must be a valid
+  `path.Match` pattern.
+- `connector` is a Dex connector id: one or more of `A-Z`, `a-z`, `0-9`, `.`,
+  `_` and `-`. That covers the ids Dex is configured with in practice, and
+  needs no escaping in a query string.
+
+The fields of every item are unioned in vault order; for a host, the first
+matching pattern wins. An entry that is not `pattern=connector`, has an
+empty or invalid pattern, or an empty or invalid connector is reported by
+`bwv access` on the item that holds it, and never used. A pattern given a
+different connector than an earlier entry gave it is reported on the item
+holding the later entry, which is not used; the earlier one wins. The same
+pattern given the same connector twice is no problem.
+
 ### 2. The shim
 
 When bwv runs a command through a link or `bwv run`, and the command (its base
@@ -61,7 +89,10 @@ command runs without the handler directory on `PATH` or `BWV_OIDC_COMMAND`,
 and one warning on stderr names `bwv oidc install`. The shim never writes the
 handler itself. `bwv oidc install` and `bwv links` (re)create the handler
 links; `bwv links` also links every oidc command into the link directory. `bwv access` lists oidc commands with `(silent sign-in)` in
-place of a variable and `oidc` as the field.
+place of a variable and `oidc` as the field. After the commands, and only
+when no command is given, it lists the `oidc-connector` entries in vault
+order, each as written in place of a command, with `(Dex connector)` in place
+of a variable and `oidc-connector` as the field.
 
 ### 3. The opener (bwv started as `xdg-open`, `x-www-browser` or `www-browser`)
 
@@ -93,7 +124,16 @@ Two methods on `io.github.notapipeline.Bwv`:
 - `Login(s url, s caller) -> ()`: fails at once with
   `io.github.notapipeline.Bwv.Error.Failed` if `url` is not a sign-in URL;
   otherwise returns at once and works on a goroutine:
-  - Vault not synced: **fallback**, reason "vault locked".
+  - Vault not synced: **fallback**, reason "vault locked", with the URL as
+    given.
+  - **Connector choice**: if a vault `oidc-connector` rule matches the URL's
+    host and the URL has no `connector_id` query parameter, the daemon
+    appends `connector_id=<connector>` to its query, leaving every other
+    parameter as it was, so Dex skips its connector chooser. A URL that
+    already carries `connector_id` is never touched. The result is still a
+    sign-in URL, and everything below, follow and fallback alike, uses it. A
+    journal line records the caller, the connector id and the URL's scheme,
+    host and path.
   - No extension host on the bus: fallback, reason "browser extension not
     connected".
   - Otherwise the host's `Follow(url)` with a 25 s timeout.

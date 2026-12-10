@@ -34,6 +34,9 @@ List what the vault's command fields grant: for each command, the variables
 it is given and the item and field each comes from. With a command, only
 that command's. Values are never shown. A command an item's oidc field names
 for silent sign-in is listed with "(silent sign-in)" in place of a variable.
+Without a command, the entries of the oidc-connector fields follow, in vault
+order, each as pattern=connector with "(Dex connector)" in place of a
+variable.
 
 A grant bwv cannot serve says why under PROBLEM; the command will not run
 until it is fixed.`,
@@ -75,11 +78,14 @@ func printGrants(w io.Writer, grants []types.Grant) {
 	t.SetOutputMirror(w)
 	t.AppendHeader(table.Row{"Command", "Variable", "Item", "Field", "Problem"})
 	for _, g := range grants {
-		variable := g.Variable
-		if g.OIDC {
+		command, variable := g.Command, g.Variable
+		switch {
+		case g.OIDC:
 			variable = "(silent sign-in)"
+		case g.Rule != "":
+			command, variable = g.Rule, "(Dex connector)"
 		}
-		t.AppendRow(table.Row{g.Command, variable, g.Item, g.Source, g.Problem})
+		t.AppendRow(table.Row{command, variable, g.Item, g.Source, g.Problem})
 	}
 	t.Render()
 }

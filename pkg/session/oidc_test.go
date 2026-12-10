@@ -27,11 +27,14 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/notapipeline/bwv/v2/pkg/oidc"
 )
 
 const (
 	signInURL = "http://127.0.0.1:40123/3f0c9a2e?code=secret-code&state=secret-state"
 	caller    = "tsh ← zsh ← yakuake"
+	dexURL    = "https://dex.example.org:5556/auth?client_id=kubelogin&redirect_uri=http%3A%2F%2Flocalhost%3A8000&state=secret-state"
+	dexChosen = dexURL + "&connector_id=corp-github"
 )
 
 func (v fakeVault) OIDC() ([]string, error) {
@@ -39,6 +42,17 @@ func (v fakeVault) OIDC() ([]string, error) {
 		return nil, errors.New("the vault is not synced")
 	}
 	return []string{"kubelogin", "tsh"}, nil
+}
+
+func (v fakeVault) ConnectorRules() (oidc.ConnectorRules, error) {
+	if _, locked := v["locked"]; locked {
+		return nil, errors.New("the vault is not synced")
+	}
+	r, err := oidc.ParseConnectorRule("dex.*=corp-github")
+	if err != nil {
+		return nil, err
+	}
+	return oidc.ConnectorRules{r}, nil
 }
 
 // fakeHost answers Follow with follow, once release is closed when it is set.
@@ -321,5 +335,52 @@ func TestAFailedNotificationIsLogged(t *testing.T) {
 	newLogins(fakeVault{"locked": true}, fakeHost{follow: signedIn}, desktop).run(signInURL, caller)
 	if l := logs.String(); !strings.Contains(l, "no notification server") || strings.Contains(l, "secret") {
 		t.Errorf("log %q must say the notification failed, without the URL's query", l)
+	}
+}
+
+func TestLoginChoosesTheDexConnectorForTheHost(t *testing.T) {
+	logs := captureLog(t)
+	var (
+		desktop = newFakeDesktop()
+		got     = make(chan string, 1)
+	)
+	s := &Service{logins: newLogins(fakeVault{}, fakeHost{follow: func(_ context.Context, url string) (bool, string, error) {
+		got <- url
+		return true, "", nil
+	}}, desktop)}
+	if err := s.login(dexURL, caller); err != nil {
+		t.Fatalf("login() error = %v", err)
+	}
+	desktop.notice(t)
+	if u := <-got; u != dexChosen {
+		t.Errorf("host was asked to follow %q, want %q", u, dexChosen)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if l := logs.String(); !strings.Contains(l, "corp-github") || strings.Contains(l, "secret") || strings.Contains(l, "connector_id") {
+		t.Errorf("journal %q must name the connector, without the URL's query", l)
+	}
+}
+
+func TestLoginFallsBackWithTheChosenConnector(t *testing.T) {
+	desktop := newFakeDesktop()
+	l := newLogins(fakeVault{}, fakeHost{follow: func(context.Context, string) (bool, string, error) {
+		return false, "https://github.com/login", nil
+	}}, desktop)
+	l.run(dexURL, caller)
+	n := desktop.notice(t)
+	l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".ActionInvoked", Body: []any{n.id, openAction}})
+	if _, opened := desktop.state(); !slices.Equal(opened, []string{dexChosen}) {
+		t.Errorf("opened %q, want %q", opened, dexChosen)
+	}
+}
+
+func TestLoginOnALockedVaultFallsBackWithTheURLAsGiven(t *testing.T) {
+	desktop := newFakeDesktop()
+	l := newLogins(fakeVault{"locked": true}, fakeHost{follow: signedIn}, desktop)
+	l.run(dexURL, caller)
+	n := desktop.notice(t)
+	l.signal(&dbus.Signal{Path: notificationsPath, Name: notificationsInterface + ".ActionInvoked", Body: []any{n.id, openAction}})
+	if _, opened := desktop.state(); !slices.Equal(opened, []string{dexURL}) {
+		t.Errorf("opened %q, want the unmodified %q", opened, dexURL)
 	}
 }
